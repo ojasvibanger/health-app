@@ -297,11 +297,21 @@ html.has-bg .top h1,html.has-bg .top .sub,html.has-bg .sec,html.has-bg #status,h
 .pbtns{display:flex;gap:6px;flex:none}.pbtns .ghost{padding:0 14px;min-height:40px}
 .splrow{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}.splrow .pdrow{grid-template-columns:1fr auto}.splrow.on .pdrow{box-shadow:inset 0 0 0 2px var(--train)}.splrow>.ghost{min-height:44px;padding:0 16px}
 .pact{background:var(--train);color:#fff;font-weight:700}.psn{display:block;font-size:11px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* mental health */
+.mcap{color:var(--mute);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;display:block}.mindc h2,.mindc h3{margin:2px 0 0}
+.mrow{margin-top:14px}.mlab{color:var(--ink);font-size:14px;font-weight:700;display:block;margin-bottom:6px}
+.mopts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}.mopts button{color:var(--ink);min-height:46px;border:0;border-radius:14px;background:var(--card2);font-size:17px;font-weight:700;transition:transform .15s}
+.mopts.mo-mood button{font-size:24px}.mopts button.on{background:var(--sleep);color:#fff;transform:scale(1.06)}.mopts.mo-energy button.on{background:var(--train)}.mopts.mo-stress button.on{background:var(--water)}
+.mends{display:flex;justify-content:space-between;margin-top:3px}.mends small{font-size:11.5px;color:var(--mute)}
+.mnote{margin-top:14px}.mdone p{margin:2px 0 0}.mdone .row{align-items:center}
+.mlive{border:2px solid var(--sleep)}.mchips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}.mpost{margin-top:12px}
+.msupport{border:2px solid var(--sleep)}.msupport p{margin:8px 0 0}.msupport a{color:inherit}
 </style>
 <script src="app.js"></script>
 <script src="health.js"></script>
 <script src="plan.js"></script>
 <script src="app2.js"></script>
+<script src="mind.js"></script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))</script>
 </body>
 </html>
