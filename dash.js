@@ -1,4 +1,4 @@
-/* Beyond: overview dashboard (top of the Progress tab) and a Mood card on Home.
+/* Beyond: overview dashboard (top of the Progress tab).
    Pick Day, Week, Month, Year or All time, step back with ‹ ›, and every number is compared with the period before.
    For the current period the comparison is with the same point in the previous one (e.g. Mon to Wed vs Mon to Wed). */
 let dashP='week',dashO=0,dashM='mins';
@@ -51,7 +51,7 @@ function dashHTML(){
   const s=dStats(R[0],R[1]),p=PR?dStats(PR[0],PR[1]):null,D=(k,lb,u)=>p?dDelta(s[k],p[k],lb,u):'';
   const prevName={day:'yesterday',week:'last week',month:'last month',year:'last year'}[dashP]||'';
   const future=dashO>=0;
-  const M=[['mins','Training','min'],['vol','Volume','kg'],['kcal','Calories','kcal'],['protein','Protein','g'],['sleep','Sleep','h'],['water','Water','ml'],['mood','Mood','/5'],['stress','Stress','/5'],['weight','Weight','kg']];
+  const M=[['mins','Training','min'],['vol','Volume','kg'],['kcal','Calories','kcal'],['protein','Protein','g'],['sleep','Sleep','h'],['water','Water','ml'],['weight','Weight','kg']];
   return `<div class="card dash"><div class="row"><h2>Overview</h2></div>
   <div class="dseg" role="group" aria-label="Period">${DP.map(([v,l])=>`<button type="button" class="${dashP===v?'on':''}" data-act="dash-p" data-v="${v}" aria-pressed="${dashP===v}">${l}</button>`).join('')}</div>
   ${dashP==='all'?`<p class="dnav"><b>${dLabel(dashP,dashO,R)}</b></p>`:`<div class="dnav"><button class="icon" data-act="dash-o" data-v="-1" aria-label="Earlier">${IC.left}</button><b>${dLabel(dashP,dashO,R)}</b><button class="icon" data-act="dash-o" data-v="1" aria-label="Later" ${future?'disabled':''}>${IC.right}</button></div>`}
@@ -59,9 +59,7 @@ function dashHTML(){
   <h3 class="dh">Training</h3><div class="pcmp dg">${dTile('Workouts',s.workouts,D('workouts'))}${dTile('Days trained',s.days+(dashP!=='day'?`<small> / ${s.n}</small>`:''),D('days'))}${dTile('Training time',durWords(s.mins),D('mins'))}${dTile('Volume',kfmt(s.vol)+' kg',D('vol'))}${dTile('Working sets',s.sets,D('sets'))}${dTile('Records',s.prs,D('prs'))}${dTile('Cardio',s.cardio+' · '+r1(s.km)+' km',D('km'))}${dTile('Plan done',dF(s.plan,v=>Math.round(v*100)+'%'),p?dDelta(s.plan,p.plan,false,'%'):'')}</div>
   <h3 class="dh">Food and sleep</h3><div class="pcmp dg">${dTile(dashP==='day'?'Calories':'Calories / day',dF(s.kcal,kfmt),D('kcal'))}${dTile(dashP==='day'?'Protein':'Protein / day',dF(s.protein,v=>Math.round(v)+' g'),D('protein'))}${dTile(dashP==='day'?'Water':'Water / day',dF(s.water,lit),D('water'))}${dTile(dashP==='day'?'Sleep':'Sleep / night',dF(s.sleep,v=>r1(v)+' h'),D('sleep'))}</div>
   <h3 class="dh">Body</h3><div class="pcmp dg">${dTile('Weight',dF(s.weight,v=>r1(v)+' kg'),'')}${dTile('Change in this period',dF(s.wchg,v=>(v>0?'+':'')+r1(v)+' kg'),'')}</div>
-  <h3 class="dh">Mental health</h3><div class="pcmp dg">${dTile('Mood',dF(s.mood,v=>(MOODS?.[Math.round(v)-1]?.[0]||'')+' '+r1(v)+'<small> /5</small>'),p?dDelta(s.mood,p.mood,false,'pts'):'')}${dTile('Energy',dF(s.energy,v=>r1(v)+'<small> /5</small>'),p?dDelta(s.energy,p.energy,false,'pts'):'')}${dTile('Stress',dF(s.stress,v=>r1(v)+'<small> /5</small>'),p?dDelta(s.stress,p.stress,true,'pts'):'')}${dTile('Mood lift from workouts',dF(s.lift,v=>(v>0?'+':'')+r1(v)),'')}</div>
-  ${dashP!=='day'?`<h3 class="dh">Trend</h3><div class="chips">${M.map(([k,l])=>`<button type="button" class="chip ${dashM===k?'on':''}" data-act="dash-m" data-v="${k}">${l}</button>`).join('')}</div><svg class="chart" id="c-dash"></svg><p class="legend">${dashP==='year'||dashP==='all'?'Each bar is a month':'Each bar is a day'} · ${['mins','vol'].includes(dashM)?'total':'average'}</p>`:''}
-  ${s.checks||dashP==='day'?'':'<p class="note">Do the daily check-in on Home to fill in mental health.</p>'}</div>`}
+  ${dashP!=='day'?`<h3 class="dh">Trend</h3><div class="chips">${M.map(([k,l])=>`<button type="button" class="chip ${dashM===k?'on':''}" data-act="dash-m" data-v="${k}">${l}</button>`).join('')}</div><svg class="chart" id="c-dash"></svg><p class="legend">${dashP==='year'||dashP==='all'?'Each bar is a month':'Each bar is a day'} · ${['mins','vol'].includes(dashM)?'total':'average'}</p>`:''}</div>`}
 function dashChart(){
   if(dashP==='day'||!$('c-dash'))return;const [a,b0]=dRange(dashP,dashO),t=today(),b=b0>t?t:b0;
   const B=[];if(dashP==='year'||dashP==='all'){let d=parse(a);d=new Date(d.getFullYear(),d.getMonth(),1);const e=parse(b);while(d<=e&&B.length<60){const s=fmt(d),n=new Date(d.getFullYear(),d.getMonth()+1,0);B.push([s<a?a:s,fmt(n),MON[d.getMonth()]+(dashP==='all'?' '+String(d.getFullYear()).slice(2):'')]);d=new Date(d.getFullYear(),d.getMonth()+1,1)}}
@@ -76,12 +74,6 @@ const _progressV=S.progress;
 S.progress=function(){const h=_progressV(),i=h.indexOf('<div class="stats">');return i<0?dashHTML()+h:h.slice(0,i)+dashHTML()+h.slice(i)};
 const _progressA=AFTER.progress;
 AFTER.progress=function(){_progressA?.();dashChart()};
-/* Home: a Mood card next to Score, Hydration, Steps and Heart */
-const _metricCards=metricCards;
-metricCards=function(){const h=_metricCards(),i=h.lastIndexOf('</div>');if(i<0||typeof mindDay!=='function')return h;
-  const d7=days(7),m7=d7.map(mindDay),tm=mindDay(today()),v=m7.filter(m=>m&&m.mood!=null),avg=v.length?v.reduce((s,m)=>s+m.mood,0)/v.length:null;
-  const card=`<a class="mcard m-mind" href="#progress"><div class="row"><span>Mood</span><span aria-hidden="true">${tm?MOODS[Math.round(tm.mood)-1][0]:'🙂'}</span></div><div class="mbars">${m7.map(m=>`<i style="height:${m&&m.mood!=null?Math.max(8,m.mood/5*100):4}%"></i>`).join('')}</div><b>${avg!=null?r1(avg):'–'}<small>/5 avg</small></b></a>`;
-  return h.slice(0,i)+card+h.slice(i)};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act^="dash-"]');if(!b)return;const a=b.dataset.act,v=b.dataset.v;
   if(a==='dash-p'){dashP=v;dashO=0}else if(a==='dash-o')dashO=Math.min(0,dashO+ +v);else if(a==='dash-m')dashM=v;
   const y=scrollY;render();scrollTo(0,y)});

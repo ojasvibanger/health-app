@@ -1,5 +1,5 @@
 /* Beyond: mental health check-ins.
-   A daily check-in (Home and Health tabs) plus quick check-ins before, during and after each workout.
+   Everything lives in its own Mind tab: a daily check-in, trends and insights, plus quick check-ins before, during and after each workout.
    Each check-in is an entry {type:'mind',date,phase:'day'|'pre'|'mid'|'post',wid?,mood,energy,stress,note,t}, scores 1 to 5.
    Loaded after app2.js so it can add to the live workout screen and the workout summary. */
 const MOODS=[['😣','Awful'],['😕','Low'],['😐','Okay'],['🙂','Good'],['😄','Great']];
@@ -22,7 +22,7 @@ function mSave(phase,wid,patch){
   store?.put(id,{...o,...patch,t:stamp()},!!(live&&!$('live').hidden)||!$('sheet').hidden);
 }
 
-/* ---------- daily check-in card (Home and Health) ---------- */
+/* ---------- daily check-in card ---------- */
 function mindDailyCard(compact){
   const m=E.get(mindId('day')),done=m&&num(m.mood)&&num(m.energy)&&num(m.stress);
   if(compact&&done)return `<div class="card mindc mdone"><div class="row"><div><small class="mcap">Today's check-in</small><p>${mSummary(m)}</p></div><button class="ghost" data-act="mind-edit">Edit</button></div></div>`;
@@ -70,17 +70,27 @@ function mindInsights(){
   const low=days(7).filter(d=>{const m=mindDay(d);return m&&m.mood!=null&&m.mood<=2}).length;
   const notes=minds().filter(m=>m.note).sort((a,b)=>(b.t||'').localeCompare(a.t||'')).slice(0,4);
   return `${low>=3?`<div class="card msupport"><h3>It's been a tough week</h3><p>You've felt low on ${low} of the last 7 days. That's worth taking seriously. Talking to someone you trust can help, and so can a professional.</p><p>In India you can call <a href="tel:14416"><b>Tele-MANAS on 14416</b></a> (free, 24×7, many languages). If you're in danger right now, call <a href="tel:112"><b>112</b></a>.</p></div>`:''}
-  <div class="card"><h2>Mood, last 14 days</h2><svg class="chart" id="c-mood"></svg><p class="legend">Average mood each day, 1 (awful) to 5 (great)</p></div>
+  <div class="card"><h2>Last 14 days</h2><div class="chips">${['mood','energy','stress'].map(k=>`<button type="button" class="chip ${mindK===k?'on':''}" data-act="mind-k" data-v="${k}">${MSCALE[k].l}</button>`).join('')}</div><svg class="chart" id="c-mood"></svg><p class="legend">Daily average, 1 (${MSCALE[mindK].lo.toLowerCase()}) to 5 (${MSCALE[mindK].hi.toLowerCase()})</p></div>
   <div class="card"><h2>Training and your mind</h2><p class="mute">Before vs after your workouts, last 30 days (${pairs.length} workout${pairs.length===1?'':'s'} with both check-ins)</p>
   ${pairs.length?`<div class="pcmp">${['mood','energy','stress'].map(k=>{const [a,b]=cmp(k);return `<div><small>${MSCALE[k].l}</small><b>${r(a)} → ${r(b)}</b>${lift(k)}</div>`}).join('')}<div><small>Mood on training vs rest days</small><b>${r(am(tDays))} / ${r(am(rDays))}</b></div></div><p class="note">Out of 5. For stress, lower is better.</p>`:'<p class="mute" style="margin-top:8px">Answer the quick check-ins before and after a workout to see how training changes your mood, energy and stress.</p>'}</div>
   ${notes.length?`<div class="card"><h2>Recent notes</h2>${notes.map(n=>`<div class="item"><div><b>${esc(n.note)}</b><small>${MOODS[num(n.mood)-1]?.[0]||''} ${nice(n.date)} · ${MPH[n.phase]||''}</small></div></div>`).join('')}</div>`:''}`;
 }
-const _health=S.health;
-S.health=function(){const h=_health(),i=h.indexOf('<div class="card score-card">');const add=`<h2 class="sec" style="margin-top:4px">Mental health</h2>${mindDailyCard(false)}${mindInsights()}<h2 class="sec">Body</h2>`;return i<0?h+add:h.slice(0,i)+add+h.slice(i)};
-const _healthA=AFTER.health;
-AFTER.health=function(){_healthA?.();const d=days(14);if($('c-mood'))chart('c-mood',{kind:'line',join:true,labels:d.map(dm),values:d.map(x=>{const m=mindDay(x);return m&&m.mood!=null?r1(m.mood):null}),color:'var(--sleep)',unit:'/5',max:5})};
-const _home=S.home;
-S.home=function(){const h=_home(),i=h.indexOf('<div class="week">');return i<0?h:h.slice(0,i)+mindDailyCard(true)+h.slice(i)};
+/* ---------- the Mind tab ---------- */
+let mindK='mood';
+S.mind=function(){
+  const t=today(),ws=monOf(t),lw=addD(ws,-7),dn=(parse(t).getDay()+6)%7,wk=(a,b)=>{const L=[];for(let d=a;d<=b;d=addD(d,1)){const m=mindDay(d);if(m)L.push(m)}const av=k=>{const v=L.map(x=>x[k]).filter(x=>x!=null);return v.length?v.reduce((s,x)=>s+x,0)/v.length:null};return {mood:av('mood'),energy:av('energy'),stress:av('stress'),n:L.length}};
+  const a=wk(ws,t),b=wk(lw,addD(lw,dn)),dl=(k,lb)=>{if(a[k]==null||b[k]==null)return '<span class="pd">–</span>';const d=a[k]-b[k];if(Math.abs(d)<.05)return '<span class="pd">same</span>';return `<span class="pd ${(lb?d<0:d>0)?'up':'down'}">${d>0?'▲':'▼'} ${r1(Math.abs(d))}</span>`};
+  const wo=live?['pre','mid'].map(p=>[p,E.get(mindId(p,live.id))]).filter(x=>x[1]&&num(x[1].mood)):[];
+  const todayW=all('mind').filter(m=>m.date===t&&m.phase!=='day'&&num(m.mood)).sort((x,y)=>(x.t||'').localeCompare(y.t||''));
+  return `<div class="top"><div><p class="sub">${new Date().toLocaleDateString('en',{weekday:'long',day:'numeric',month:'long'})}</p><h1>Mind</h1></div></div>
+  ${mindDailyCard(false)}
+  ${todayW.length?`<div class="card"><h2>Today's workout check-ins</h2>${todayW.map(m=>`<div class="item"><div><b>${MPH[m.phase]} · ${MOODS[num(m.mood)-1][0]} ${MOODS[num(m.mood)-1][1]}</b><small>${[num(m.energy)?'energy '+m.energy+'/5':'',num(m.stress)?'stress '+m.stress+'/5':'',m.note||''].filter(Boolean).map(esc).join(' · ')}</small></div></div>`).join('')}</div>`:''}
+  <div class="card"><h2>This week vs last week</h2><p class="mute">Average of your check-ins, compared with the same point last week</p>
+  <div class="pcmp">${['mood','energy','stress'].map(k=>`<div><small>${MSCALE[k].l}</small><b>${a[k]==null?'–':(k==='mood'?MOODS[Math.round(a[k])-1][0]+' ':'')+r1(a[k])}<small class="mute"> /5</small></b>${dl(k,k==='stress')}</div>`).join('')}<div><small>Days checked in</small><b>${a.n}<small class="mute"> / ${dn+1}</small></b></div></div></div>
+  ${mindInsights()}
+  <p class="note">Beyond is a tracker, not a replacement for care. If things feel heavy, talk to someone you trust or a professional.</p>`;
+};
+AFTER.mind=function(){const d=days(14),C={mood:'var(--sleep)',energy:'var(--train)',stress:'var(--water)'};if($('c-mood'))chart('c-mood',{kind:'line',join:true,labels:d.map(dm),values:d.map(x=>{const m=mindDay(x);return m&&m[mindK]!=null?r1(m[mindK]):null}),color:C[mindK],unit:'/5',max:5})};
 
 /* ---------- taps ---------- */
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act^="mind-"]');if(!b)return;const a=b.dataset.act;
@@ -92,7 +102,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act^="mind
     if(ph==='day'&&$('sheet').hidden){const m=E.get(mindId('day'));if(['mood','energy','stress'].every(x=>num(m[x])))setTimeout(render,400)}}
   else if(a==='mind-skip'){if(live){live.mskip=live.mskip||{};live.mskip[b.dataset.ph]=true;saveLive();mLiveUpdate()}}
   else if(a==='mind-redo'){const ph=b.dataset.ph;if(live)sheet(`<h2>${MPH[ph]} your workout</h2>${mForm(ph,live.id,ph==='mid'?['mood','energy']:['mood','energy','stress'])}<div class="btns"><button class="go" data-act="sheet-close">Done</button></div>`)}
-  else if(a==='mind-edit')mEditDaily()});
+  else if(a==='mind-edit')mEditDaily();
+  else if(a==='mind-k'){mindK=b.dataset.v;const y=scrollY;render();scrollTo(0,y)}});
 document.addEventListener('change',e=>{const n=e.target.closest('.mnote');if(n)mSave(n.dataset.ph,n.dataset.w||null,{note:n.value.trim()})});
 /* first screen was drawn before this file loaded: draw again so the check-ins show */
 try{render();if(live&&!$('live').hidden)renderLive()}catch(e){}
