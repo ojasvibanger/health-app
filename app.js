@@ -48,7 +48,10 @@ const LIB=[['Bench Press','Chest','Barbell'],['Incline Bench Press','Chest','Bar
 ['Weighted Pull-up','Calisthenics','Weighted'],['Weighted Chin-up','Calisthenics','Weighted'],['Weighted Dip','Calisthenics','Weighted'],['Weighted Push-up','Calisthenics','Weighted'],['Weighted Muscle-up','Calisthenics','Weighted'],['Weighted Inverted Row','Calisthenics','Weighted'],['Weighted Pistol Squat','Calisthenics','Weighted'],['Weighted Nordic Curl','Calisthenics','Weighted'],['Weighted Hanging Leg Raise','Calisthenics','Weighted'],['Weighted Plank','Calisthenics','Weighted'],['Weighted Step-up','Calisthenics','Weighted']];
 const GROUPS=['Chest','Back','Shoulders','Biceps','Triceps','Quads','Hamstrings','Glutes','Calves','Core','Calisthenics','Armwrestling','Other'];
 const TPL=[{id:'tpl-push',name:'Push day',ex:['Bench Press','Overhead Press','Incline Dumbbell Press','Lateral Raise','Triceps Pushdown']},{id:'tpl-pull',name:'Pull day',ex:['Deadlift','Pull-up','Barbell Row','Face Pull','Barbell Curl']},{id:'tpl-legs',name:'Leg day',ex:['Squat','Romanian Deadlift','Leg Press','Leg Curl','Calf Raise']},{id:'tpl-full',name:'Full body',ex:['Squat','Bench Press','Barbell Row','Overhead Press','Plank']}].map(t=>({...t,ex:t.ex.map(n=>({n,sets:3}))}));
-const MEALS=['Breakfast','Lunch','Dinner','Snack'];
+/* Meals are numbered: Meal 1, Meal 2, Meal 3 and so on. Older entries saved as Breakfast/Lunch/Snack/Dinner show as Meal 1-4. */
+const OLDM={Breakfast:1,Lunch:2,Snack:3,Dinner:4};
+const mealNo=x=>{if(OLDM[x])return OLDM[x];const n=parseInt(String(x||'').replace(/\D/g,''),10);return n>0?n:1};
+const nextMeal=d=>{const ms=mealsOn(d);if(!ms.length)return 1;const top=Math.max(...ms.map(x=>mealNo(x.meal)));const last=ms.slice().sort((a,b)=>(b.t||'').localeCompare(a.t||''))[0];return last&&last.t&&Date.now()-new Date(last.t)<45*60000?mealNo(last.meal):top+1};
 const EQUIP=['Barbell','Dumbbell','Machine','Cable','Bodyweight','Kettlebell','Band','Lever','Belt','Plates','Rings','Weighted','Other'];
 const QL=['','Bad','Poor','Okay','Good','Great'];
 
@@ -213,7 +216,8 @@ food(){
    return st==='bar'?`<div class="card">${lt}<div class="bar kbar"><i style="width:${pct(s.kcal,goals.kcal)};background:var(--food)"></i></div><p class="note">${kfmt(s.kcal)} kcal eaten</p>${mac.map(m=>mbar(...m)).join('')}</div>`
    :`<div class="card"><div class="macro"><div class="rw bigr ${st}">${dial(s.kcal/goals.kcal,'var(--food)')}<b>${kfmt(s.kcal)}</b></div><div>${lt}<p class="note">${kfmt(s.kcal)} kcal eaten today</p></div></div>${goalSet(mac.map(([l,v,g,c])=>({l,v,g,c,val:Math.round(v)+' g',of:`of ${g} g`})),true)}</div>`})()}
   ${s.kcal?`<div class="card"><h2>Where the calories came from</h2>${split([['Protein',s.protein*4,'var(--train)'],['Carbs',s.carbs*4,'var(--food)'],['Fat',s.fat*9,'var(--sleep)']],'kcal',kfmt(s.protein*4+s.carbs*4+s.fat*9)+'<small>kcal</small>')}</div>`:''}
-  ${MEALS.map(m=>{const it=ms.filter(x=>(x.meal||'Snack')===m);const k=it.reduce((a,x)=>a+num(x.kcal),0);return `<div class="card"><div class="row"><h2>${m}</h2><span class="mute">${Math.round(k)} kcal</span></div>${it.map(x=>`<div class="item"><div><b>${esc(x.food)}</b><small>${[num(x.protein)?Math.round(num(x.protein))+' g protein':'',num(x.carbs)?Math.round(num(x.carbs))+' g carbs':'',num(x.fat)?Math.round(num(x.fat))+' g fat':''].filter(Boolean).join(' · ')||'&nbsp;'}</small></div><span class="num">${Math.round(num(x.kcal))}</span><button class="x" data-act="del" data-id="${esc(x.id)}" aria-label="Delete ${esc(x.food)}">${IC.x}</button></div>`).join('')}<button class="add" data-act="meal" data-m="${m}">${IC.plus} Add food</button></div>`}).join('')}
+  ${(()=>{const top=Math.max(3,...ms.map(x=>mealNo(x.meal)));return Array.from({length:top},(_,i)=>i+1)})().map(n=>{const m='Meal '+n;const it=ms.filter(x=>mealNo(x.meal)===n);const k=it.reduce((a,x)=>a+num(x.kcal),0);return `<div class="card"><div class="row"><h2>${m}</h2><span class="mute">${Math.round(k)} kcal</span></div>${it.map(x=>`<div class="item"><div><b>${esc(x.food)}</b><small>${[num(x.protein)?Math.round(num(x.protein))+' g protein':'',num(x.carbs)?Math.round(num(x.carbs))+' g carbs':'',num(x.fat)?Math.round(num(x.fat))+' g fat':''].filter(Boolean).join(' · ')||'&nbsp;'}</small></div><span class="num">${Math.round(num(x.kcal))}</span><button class="x" data-act="del" data-id="${esc(x.id)}" aria-label="Delete ${esc(x.food)}">${IC.x}</button></div>`).join('')}<button class="add" data-act="meal" data-m="${m}">${IC.plus} Add food</button></div>`}).join('')}
+  ${(()=>{const n=Math.max(3,...ms.map(x=>mealNo(x.meal)))+1;return `<button class="add" data-act="meal" data-m="Meal ${n}">${IC.plus} Add Meal ${n}</button>`})()}
   ${waterCard(d)}
   <div class="card"><h2>Calories, last 14 days</h2><svg class="chart" id="c-kcal"></svg><p class="legend">Dashed line is your daily goal</p></div>
   <div class="card"><h2>Protein, last 14 days</h2><svg class="chart" id="c-prot"></svg><p class="legend">Grams per day · dashed line is your goal</p></div>`;
@@ -318,11 +322,11 @@ let recent=[];
 function openMeal(m){
   if(!store)return;const seen=new Set();recent=[];
   all('meal').sort((a,b)=>(b.t||'').localeCompare(a.t||'')).forEach(x=>{const k=String(x.food).toLowerCase();if(!seen.has(k)&&recent.length<12){seen.add(k);recent.push(x)}});
-  const h=new Date().getHours(),guess=m||(h<11?'Breakfast':h<16?'Lunch':h<19?'Snack':'Dinner');
+  const gn=m?mealNo(m):nextMeal(foodDate),guess='Meal '+gn,top=Math.max(6,gn+1,...mealsOn(foodDate).map(x=>mealNo(x.meal)+1));
   sheet(`<h2>Add food</h2><p class="mute">${nice(foodDate)}</p>
   ${recent.length?`<p class="lbl">Tap a recent food to fill it in</p><div class="chips">${recent.map((x,i)=>`<button class="chip" data-act="chip" data-i="${i}">${esc(x.food)}</button>`).join('')}</div>`:''}
   <form id="f-meal" class="form">
-  <label>Meal<select id="m-meal">${MEALS.map(x=>`<option ${x===guess?'selected':''}>${x}</option>`).join('')}</select></label>
+  <label>Meal<select id="m-meal">${Array.from({length:top},(_,i)=>'Meal '+(i+1)).map(x=>`<option ${x===guess?'selected':''}>${x}</option>`).join('')}</select></label>
   <label>Calories<input id="m-kcal" type="number" min="0" inputmode="numeric" required></label>
   <label class="full">Food<input id="m-food" required placeholder="e.g. 2 roti with dal" autocomplete="off"></label>
   <label>Protein (g)<input id="m-p" type="number" min="0" step="any" inputmode="decimal"></label>
