@@ -144,4 +144,45 @@ HA['h-steps']=()=>{
 
 /* Theme: light (default), dark or follow the iPhone */
 function applyTheme(){const th=['light','dark','auto'].includes(goals.theme)?goals.theme:'light',r=document.documentElement;if(th==='auto')delete r.dataset.theme;else r.dataset.theme=th;
-  const m=document.querySelector('meta[name=theme-color]');if(m)m.content=getComputedStyle(document.body).backgroundColor||'#f2f2f4'}
+  applyBg();const m=document.querySelector('meta[name=theme-color]');if(m)m.content=getComputedStyle(document.body).backgroundColor||'#f2f2f4'}
+
+/* ===== Background photo (Settings → Look). The photo is shrunk and kept on this phone only. ===== */
+const BGK='fitlog-bg';let bgCache=null;
+const bgGet=()=>{if(bgCache===null){try{bgCache=localStorage.getItem(BGK)||''}catch(e){bgCache=''}}return bgCache};
+function bgSet(u){try{u?localStorage.setItem(BGK,u):localStorage.removeItem(BGK);bgCache=u||'';return true}catch(e){return false}}
+function applyBg(show){
+  const u=bgGet(),r=document.documentElement,on=!!u;r.classList.toggle('has-bg',on);
+  if(on){r.style.setProperty('--bgimg',`url("${u}")`);r.style.setProperty('--bgdim',String(1-(show??num(goals.bgshow||60))/100));r.style.setProperty('--bgblur',num(goals.bgblur)+'px')}
+  else ['--bgimg','--bgdim','--bgblur'].forEach(p=>r.style.removeProperty(p));
+  if(on&&goals.bgaccent==='photo'&&goals.bgcolor)r.style.setProperty('--train',goals.bgcolor);else r.style.removeProperty('--train');
+}
+/* shrink the photo and find its strongest colour */
+function readPhoto(file){return new Promise((res,rej)=>{const url=URL.createObjectURL(file),im=new Image();
+  im.onload=()=>{try{const M=1400,k=Math.min(1,M/Math.max(im.naturalWidth,im.naturalHeight)),w=Math.round(im.naturalWidth*k),h=Math.round(im.naturalHeight*k);
+    const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.drawImage(im,0,0,w,h);
+    let data=c.toDataURL('image/jpeg',.82);if(data.length>1.6e6)data=c.toDataURL('image/jpeg',.6);
+    const s=document.createElement('canvas');s.width=s.height=40;const sx=s.getContext('2d');sx.drawImage(im,0,0,40,40);const px=sx.getImageData(0,0,40,40).data;
+    const B=Array.from({length:12},()=>({w:0,h:0,s:0}));
+    for(let i=0;i<px.length;i+=4){const r=px[i]/255,g=px[i+1]/255,b=px[i+2]/255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),l=(mx+mn)/2,d=mx-mn;if(d<.08)continue;
+      const sa=d/(1-Math.abs(2*l-1));let hu=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4;hu=(hu*60+360)%360;const wt=sa*(1-Math.abs(l-.5)*1.6);if(wt<=0)continue;
+      const k2=Math.floor(hu/30);B[k2].w+=wt;B[k2].h+=hu*wt;B[k2].s+=sa*wt}
+    const best=B.reduce((a,b)=>b.w>a.w?b:a);const col=best.w>3?`hsl(${Math.round(best.h/best.w)} ${Math.round(Math.max(.62,Math.min(.9,best.s/best.w))*100)}% 50%)`:'';
+    URL.revokeObjectURL(url);res({data,col})}catch(e){rej(e)}};
+  im.onerror=()=>{URL.revokeObjectURL(url);rej(new Error('bad image'))};im.src=url})}
+const bgSettingsHTML=()=>`<div class="full" id="bg-set"></div>`;
+function bgSettingsMount(){
+  const el=$('bg-set');if(!el)return;const u=bgGet(),show=num(goals.bgshow||60);
+  el.innerHTML=`<p class="note">Background photo</p>
+  <div class="bgrow">${u?`<div class="bgthumb" style="background-image:url('${u}')"></div>`:'<div class="bgthumb empty">No photo</div>'}
+   <div class="bgbtns"><label class="ghost bgpick">${u?'Change photo':'Choose a photo'}<input type="file" id="bg-file" accept="image/*" hidden></label>${u?'<button type="button" class="ghost danger" id="bg-rm">Remove photo</button>':''}</div></div>
+  <p class="full danger" id="bg-msg" role="alert"></p>
+  ${u?`<label class="bgsl">Photo visibility <span id="bg-sv">${show}%</span><input type="range" id="bg-show" min="10" max="95" step="5" value="${show}"></label>
+  <p class="note">Blur</p>${segC('bgblur',[['0','None'],['8','Soft'],['20','Strong']],String(num(goals.bgblur)))}
+  <p class="note" style="margin-top:8px">App colour</p>${segC('bgaccent',[['orange','Orange'],['photo','From photo']],goals.bgaccent==='photo'?'photo':'orange')}${goals.bgcolor?'':'<p class="note">This photo has no strong colour, so the app stays orange.</p>'}`:''}`;
+  $('bg-file').onchange=async e=>{const f=e.target.files?.[0];if(!f)return;$('bg-msg').textContent='';
+    try{const {data,col}=await readPhoto(f);if(!bgSet(data)){$('bg-msg').textContent='That photo is too big to keep on this phone. Try another one.';return}
+      goals={...goals,bgcolor:col,bgshow:goals.bgshow||60};store?.put('goals',{...goals,type:'goals'});applyBg();bgSettingsMount();toast('Background photo set')}
+    catch(err){$('bg-msg').textContent='Couldn’t open that photo. Try a different one.'}};
+  const rm=$('bg-rm');if(rm)rm.onclick=()=>{bgSet('');goals={...goals,bgcolor:''};store?.put('goals',{...goals,type:'goals'});applyBg();bgSettingsMount()};
+  const sl=$('bg-show');if(sl){sl.oninput=()=>{$('bg-sv').textContent=sl.value+'%';applyBg(+sl.value)};sl.onchange=()=>{goals={...goals,bgshow:+sl.value};store?.put('goals',{...goals,type:'goals'})}}
+}
