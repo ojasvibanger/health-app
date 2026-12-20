@@ -38,7 +38,7 @@ db.doc('config/privacy').onSnapshot(s=>{
 },()=>{});
 const privLine=()=>privacy.adminCanView
   ?`<b>Developer access is on.</b> ${H(DEV)}, who makes Beyond, can view what you log and your email to understand how the app is used and improve it.`
-  :`<b>Developer access is off.</b> Nobody but you can see what you log, including ${H(DEV)}, who makes Beyond.`;
+  :`<b>Developer access is off.</b> The app doesn't let anyone but you open what you log, including ${H(DEV)}, who makes Beyond.`;
 function noticeCheck(){
   if(!user||!privacy.known)return;
   const k='beyond-privacy-seen-'+user.uid,now=privacy.adminCanView?'on':'off',was=lsGet(k);
@@ -52,7 +52,7 @@ function privacyNote(){
   <p class="lbl">Right now</p><p>${privLine()}</p>
   <p class="lbl">What Beyond saves online</p><p>What you log (workouts, food, water, sleep, weight, supplements, goals and settings), plus your email, name and when you signed up and last used the app. Your background photo stays on your phone only.</p>
   <p class="lbl">Where it's kept</p><p>On Google Firebase servers, linked to your account. It's also kept on your phone so the app works offline.</p>
-  <p class="lbl">Who can see it</p><p>You. ${H(DEV)} can view it only while developer access is on, as shown above, and uses it only to understand how Beyond is used and improve it. It isn't sold or shared with anyone else. If developer access is switched on or off, Beyond tells you the next time you open it.</p>
+  <p class="lbl">Who can see it</p><p>You. ${H(DEV)} can view it only while developer access is on, as shown above, and uses it only to understand how Beyond is used and improve it. It isn't sold or shared with anyone else. If developer access is switched on or off, Beyond tells you the next time you open it. While it's off, the app blocks ${H(DEV)} from your data. To be fully open with you: as the owner of Beyond's Google Firebase account, ${H(DEV)} could still technically reach stored data through Google's own admin tools, and commits not to do that while developer access is off.</p>
   <p class="lbl">Usage stats</p><p>Beyond uses Google Analytics to count things like how many people open the app, which screens they use and what kind of phone they have. This doesn't include what you log.</p>
   <p class="lbl">Deleting your data</p><p>Goals and settings → Account → Delete account removes your account and everything you've logged from Beyond's servers.</p>
   <div class="btns"><button class="go" id="pn-ok">Done</button></div>`,()=>{$('pn-ok').onclick=closeSheet});
@@ -259,7 +259,7 @@ async function adminHome(){
   const on=privacy.adminCanView;
   sheet(`<h2>Admin</h2>
     <div class="card acct"><p><b>Developer access: ${on?'On':'Off'}</b></p>
-    <p class="mute">${on?'You can view every user\'s data. Every user is told this in the app.':'Nobody, including you, can view other users\' data. Users are told it\'s off.'}</p>
+    <p class="mute">${on?'You can view every user\'s data. Every user is told this in the app.':'The app blocks you from other users\' data, and users are told it\'s off. (The Firebase console can still show it, so don\'t open user data there while this is off.)'}</p>
     <div class="btns"><button class="${on?'ghost':'go'}" id="ad-tog">${on?'Turn off (make data private)':'Turn on'}</button></div>
     <p class="note">Users see a "Privacy update" message the next time they open Beyond after you change this.</p></div>
     <div id="ad-body">${on?'<p class="mute">Loading users…</p>':''}</div>
