@@ -1,0 +1,38 @@
+rules_version = '2';
+// Beyond security rules — paste into Firebase → Firestore Database → Rules, then tap Publish.
+// Each person can only read and change their own data.
+// The admin (ADMIN_EMAIL) can READ everyone's data, but only while config/privacy.adminCanView is true.
+// Every user can read config/privacy, which is how the app tells them whether it's on or off.
+// To make Beyond completely private (for the App Store), publish firestore.private.rules instead.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isAdmin() {
+      return signedIn()
+        && request.auth.token.email == 'ADMIN_EMAIL'
+        && request.auth.token.email_verified == true;
+    }
+    function adminCanView() {
+      return exists(/databases/$(database)/documents/config/privacy)
+        && get(/databases/$(database)/documents/config/privacy).data.adminCanView == true;
+    }
+    function owner(uid) { return signedIn() && request.auth.uid == uid; }
+
+    match /config/privacy {
+      allow read: if true;
+      allow write: if isAdmin()
+        && request.resource.data.keys().hasOnly(['adminCanView', 'changedAt'])
+        && request.resource.data.adminCanView is bool;
+    }
+
+    match /users/{uid} {
+      allow read: if owner(uid) || (isAdmin() && adminCanView());
+      allow write: if owner(uid);
+
+      match /entries/{id} {
+        allow read: if owner(uid) || (isAdmin() && adminCanView());
+        allow write: if owner(uid);
+      }
+    }
+  }
+}
