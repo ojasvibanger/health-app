@@ -118,6 +118,9 @@ async function loadSample(){
     if(i>=21){const F=[['Breakfast','Poha with peanuts',380,10,58,12],['Lunch','Dal, rice and salad',620,22,98,14],['Snack','Banana and curd',230,9,38,5],['Dinner','Paneer, 2 roti and sabzi',720,34,70,32]];
       F.forEach((f,j)=>{if(day===today()&&j>1)return;const v=((i*37+j*53)%120)-60;add(uid(),{type:'meal',date:day,meal:f[0],food:f[1],kcal:f[2]+v,protein:f[3],carbs:f[4],fat:f[5],t:stamp()})});
       add('water-'+day,{type:'water',date:day,ml:day===today()?750:1500+(i%4)*250,t:stamp()})}
+    if(i>=14&&day<=today()){add('steps-'+day,{type:'steps',date:day,n:day===today()?4200:5200+((i*2731)%6800),t:stamp()});
+      if(i%2===0)add(uid(),{type:'vital',date:day,at:day+'T07:'+pad(10+i%40),hr:61+((i*7)%9),spo2:97+(i%3),sys:114+((i*5)%9),dia:73+((i*3)%7),ctx:'Resting',t:stamp()});
+      if(i%5===0)add(uid(),{type:'vital',date:day,at:day+'T19:30',hr:118+((i*11)%25),ctx:'After workout',t:stamp()})}
     if(i%2===0)add('weight-'+day,{type:'weight',date:day,kg:r1(71.4-i*.035+(((i*37)%7)-3)*.08),t:stamp()});
   });
   await Promise.all(P);render();
@@ -171,6 +174,7 @@ document.addEventListener('click',e=>{
     case 'pick-add':addPicked();break;
     case 'pick-new':newExercise(($('pk-q')?.value||'').trim(),true);break;
     case 'pick-f':pickF=b.dataset.v;drawPick();break;
+    default:HA[a]?.(b,id);
   }
 });
 
