@@ -1,7 +1,7 @@
 /* Fit log offline support: keeps a copy of the app on the phone so it opens without internet.
    Bump VERSION if the app ever seems stuck on an old copy. */
-const VERSION='fitlog-v4';
-const FILES=['./','./index.html','./app.js','./health.js','./app2.js','./manifest.webmanifest','./icon.svg'];
+const VERSION='fitlog-v5';
+const FILES=['./','./index.html','./app.js','./health.js','./app2.js','./manifest.webmanifest'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(VERSION).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==VERSION).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 /* Show the saved copy straight away, and fetch a fresh copy in the background for next time. */

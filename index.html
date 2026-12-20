@@ -10,7 +10,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Fit log">
-<link rel="apple-touch-icon" id="touch-icon" href="icon.svg">
+<link rel="apple-touch-icon" id="touch-icon" href="icon.png">
+<link rel="icon" href="icon.png" type="image/png">
 <meta name="claude:search" content="A phone-style fitness app for logging gym workouts set by set, meals with macros, water, sleep and body weight. You start a live workout with a timer, tick off sets with a rest countdown and get a summary with personal records, then follow progress in charts and a training calendar. Light, rounded app with orange and blue accents, a fitness score radar, heart rate and BMI, and a floating tab bar, similar to a gym log, workout tracker, calorie counter or sleep diary.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800;900&family=Work+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -272,10 +273,6 @@ html.has-bg .top h1,html.has-bg .top .sub,html.has-bg .sec,html.has-bg #status,h
 <script src="app.js"></script>
 <script src="health.js"></script>
 <script src="app2.js"></script>
-<script>/* iPhone home-screen icon: drawn here as a PNG because iPhones don't use SVG icons */
-(()=>{try{const c=document.createElement('canvas');c.width=c.height=180;const x=c.getContext('2d');x.fillStyle='#0b0b0d';x.fillRect(0,0,180,180);x.fillStyle='#ff5a1f';
-const r=(a,b,w,h,q)=>{x.beginPath();x.roundRect(a,b,w,h,q);x.fill()};r(40,84.5,100,11,5.5);r(45,62.5,15,55,7);r(120,62.5,15,55,7);r(29.5,72.5,11,35,5);r(139.5,72.5,11,35,5);
-document.getElementById('touch-icon').href=c.toDataURL('image/png')}catch(e){}})();</script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))</script>
 </body>
 </html>
