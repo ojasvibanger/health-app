@@ -311,7 +311,7 @@ function render(){
 }
 scr.addEventListener('focusout',()=>setTimeout(()=>{if(pending)render()},0));
 scr.addEventListener('change',e=>{if(e.target.id==='px-sel'){pxSel=e.target.value;drawPx()}});
-const VIEWS=['home','train','food','sleep','health','progress'],OLD={overview:'home',workouts:'train',diet:'food'};
+const VIEWS=['home','train','food','supps','sleep','mind','health','progress'],OLD={overview:'home',workouts:'train',diet:'food'};
 function route(){let v=location.hash.slice(1);v=OLD[v]||v;const nv=VIEWS.includes(v)?v:'home';const ch=nv!==view;view=nv;pending=false;document.activeElement?.blur?.();render();if(ch)scrollTo(0,0)}
 addEventListener('hashchange',route);
 
