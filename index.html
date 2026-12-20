@@ -306,12 +306,18 @@ html.has-bg .top h1,html.has-bg .top .sub,html.has-bg .sec,html.has-bg #status,h
 .mnote{margin-top:14px}.mdone p{margin:2px 0 0}.mdone .row{align-items:center}
 .mlive{border:2px solid var(--sleep)}.mchips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}.mpost{margin-top:12px}
 .msupport{border:2px solid var(--sleep)}.msupport p{margin:8px 0 0}.msupport a{color:inherit}
+/* overview dashboard */
+.dseg{display:flex;background:var(--card2);border-radius:14px;padding:3px;gap:3px;margin-top:10px}.dseg button{flex:1;min-height:38px;border:0;border-radius:11px;background:none;font-weight:600;font-size:14px;padding:0 4px;color:var(--ink)}.dseg button.on{background:var(--train);color:#fff}
+.dnav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0 4px;text-align:center}.dnav b{flex:1;font-size:15px}p.dnav{justify-content:center}
+.dh{margin:18px 0 0;font-size:15px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}.dg{margin-top:8px}.dg b small{font-size:13px;color:var(--mute);font-weight:600}
+.m-mind{background:var(--sleep)}
 </style>
 <script src="app.js"></script>
 <script src="health.js"></script>
 <script src="plan.js"></script>
 <script src="app2.js"></script>
 <script src="mind.js"></script>
+<script src="dash.js"></script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))</script>
 </body>
 </html>
