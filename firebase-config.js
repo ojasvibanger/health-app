@@ -4,17 +4,17 @@
    Your data is protected by the security rules (firestore.rules), not by hiding these.
    While apiKey is empty, Beyond works as before and saves on the phone only. */
 window.BEYOND_FIREBASE = {
-  apiKey: "",
-  authDomain: "",
-  projectId: "",
-  storageBucket: "",
-  messagingSenderId: "",
-  appId: "",
-  measurementId: ""
+  apiKey: "AIzaSyC4c0K7IRPSQ-PNEVt9D8D-R649JOlytTA",
+  authDomain: "beyond-czar.firebaseapp.com",
+  projectId: "beyond-czar",
+  storageBucket: "beyond-czar.firebasestorage.app",
+  messagingSenderId: "255734857892",
+  appId: "1:255734857892:web:587cdee3821e07cdd92631",
+  measurementId: "G-E158BWCELG"
 };
 
 /* The account that gets the Admin screen. Must match ADMIN_EMAIL in firestore.rules. */
-window.BEYOND_ADMIN_EMAIL = "";
+window.BEYOND_ADMIN_EMAIL = "ojasvibanger13@gmail.com";
 
 /* The name users see in the privacy note when it says who can view their data. */
 window.BEYOND_DEVELOPER_NAME = "Ojasvi";

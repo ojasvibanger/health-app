@@ -9,7 +9,7 @@ service cloud.firestore {
     function signedIn() { return request.auth != null; }
     function isAdmin() {
       return signedIn()
-        && request.auth.token.email == 'ADMIN_EMAIL'
+        && request.auth.token.email == 'ojasvibanger13@gmail.com'
         && request.auth.token.email_verified == true;
     }
     function adminCanView() {
