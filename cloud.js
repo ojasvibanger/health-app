@@ -14,7 +14,7 @@ if(!ok)return;
 
 firebase.initializeApp(CFG);
 /* App Check: proves requests come from the real Beyond site, so copies and bots can't use this Firebase. Runs only once a site key is set in firebase-config.js. */
-try{if(CFG.appCheckSiteKey&&firebase.appCheck)firebase.appCheck().activate(new firebase.appCheck.ReCaptchaV3Provider(CFG.appCheckSiteKey),true)}catch(e){}
+try{if(CFG.appCheckSiteKey&&firebase.appCheck)firebase.appCheck().activate(new firebase.appCheck.ReCaptchaEnterpriseProvider(CFG.appCheckSiteKey),true)}catch(e){}
 const auth=firebase.auth(),db=firebase.firestore();
 if(window.BEYOND_EMULATORS){auth.useEmulator('http://127.0.0.1:9099');db.useEmulator('127.0.0.1',8080)}
 db.enablePersistence({synchronizeTabs:true}).catch(()=>{});

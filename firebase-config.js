@@ -11,9 +11,10 @@ window.BEYOND_FIREBASE = {
   messagingSenderId: "255734857892",
   appId: "1:255734857892:web:587cdee3821e07cdd92631",
   measurementId: "G-E158BWCELG",
-  /* App Check (reCAPTCHA v3) site key. Blocks copies of Beyond and bots from using this Firebase.
+  /* App Check site key (Google Cloud → Security → Fraud Defense → key "Beyond App Check").
+     Public, not a secret. Blocks copies of Beyond and bots from using this Firebase.
      Leave empty to switch App Check off in the app. */
-  appCheckSiteKey: ""
+  appCheckSiteKey: "6LdpZEwuAAAAANeRKiEOKNagtsotV1cilzviKg4i"
 };
 /* Loads the App Check part of Firebase only when a site key is set. */
 if (window.BEYOND_FIREBASE.appCheckSiteKey) document.write('<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-check-compat.js"><\/script>');
