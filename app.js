@@ -371,11 +371,11 @@ function openGoals(sec){
   <label class="full">Water (litres)<input id="g-water" type="number" min="0.1" max="10" step="0.1" inputmode="decimal" value="${r1(num(goals.water)/1000)}"></label>
   <div class="chips full">${[2,2.5,3,3.5,4].map(v=>`<button type="button" class="chip" data-act="wpreset" data-v="${v}">${v} L</button>`).join('')}</div>
   ${diet?'':`<p class="lbl full">Sleep, activity and body</p>${O.map(fld).join('')}`}
-  ${diet?'':`<p class="lbl full">Look</p><div class="full"><p class="note">Theme</p>${segC('theme',[['light','Light'],['dark','Dark'],['auto','Match iPhone']],['light','dark','auto'].includes(goals.theme)?goals.theme:'light')}</div><div class="full"><p class="note">Goals, rings and breakdowns (muscles, macros, sleep quality…)</p>${segStyle()}</div><div class="full"><p class="note">Day-by-day charts (calories, volume, hours slept, weight…)</p>${segC('tstyle',[['auto','Mixed'],['bar','Bars'],['line','Lines']],TS())}</div><p class="full note">Chart choices are saved straight away.</p>`}
+  ${diet?'':`<p class="lbl full">Look</p><div class="full"><p class="note">Theme</p>${segC('theme',[['light','Light'],['dark','Dark'],['auto','Match iPhone']],['light','dark','auto'].includes(goals.theme)?goals.theme:'light')}</div>${bgSettingsHTML()}<div class="full"><p class="note">Goals, rings and breakdowns (muscles, macros, sleep quality…)</p>${segStyle()}</div><div class="full"><p class="note">Day-by-day charts (calories, volume, hours slept, weight…)</p>${segC('tstyle',[['auto','Mixed'],['bar','Bars'],['line','Lines']],TS())}</div><p class="full note">Chart choices are saved straight away.</p>`}
   <button class="go full">Save goals</button></form>
   ${hasSample&&!diet?'<div class="btns"><button class="ghost" data-act="clear-sample">Remove sample data</button></div>':''}`,()=>{
     const split=()=>{const p=num($('g-protein').value)*4,c=num($('g-carbs').value)*4,f=num($('g-fat').value)*9,t=p+c+f;$('g-split').textContent=t?`Your macros add up to ${Math.round(t).toLocaleString('en-IN')} kcal (protein ${Math.round(p/t*100)}%, carbs ${Math.round(c/t*100)}%, fat ${Math.round(f/t*100)}%).`:''};
-    ['g-protein','g-carbs','g-fat'].forEach(i=>$(i).addEventListener('input',split));split();
+    ['g-protein','g-carbs','g-fat'].forEach(i=>$(i).addEventListener('input',split));split();if(!diet)bgSettingsMount();
     $('f-goals').onsubmit=e=>{e.preventDefault();const v={type:'goals'};[...D,...(diet?[]:O)].forEach(([k])=>v[k]=num($('g-'+k).value)||goals[k]);v.water=Math.round(num($('g-water').value)*1000)||goals.water;goals={...goals,...v};store?.put('goals',{...goals,...v});closeSheet()}});
 }
 function waterCustom(d){
