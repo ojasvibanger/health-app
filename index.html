@@ -107,6 +107,17 @@ svg.chart text{fill:var(--mute);font:12px Inter,sans-serif}
 .heat i.l1{background:color-mix(in srgb,var(--train) 45%,var(--card2))}.heat i.l2{background:var(--train)}.heat i.fut{background:transparent}
 .hb{display:grid;grid-template-columns:96px minmax(0,1fr) 34px;gap:8px;align-items:center;font-size:14px;margin:7px 0}
 .hb b{text-align:right}.hb .bar{margin:0}.hb .bar i{background:var(--train)}
+.gbars .gb{margin:8px 0 14px;font-size:15px}.gbars .gb:last-child{margin-bottom:4px}.gbars .gv{color:var(--ink)}.gbars .bar{height:10px}
+.rings.flat{margin-top:12px;grid-template-columns:repeat(auto-fit,minmax(92px,1fr))}.rings.flat .rc{background:transparent;box-shadow:inset 0 0 0 1px var(--line)}.rings.flat .rw{width:min(76px,100%)}.rings.flat .rw b{font-size:16px}
+.rw.pie b{position:static;display:block;margin-top:6px;font-size:18px}.rings.flat .rw.pie b{font-size:15px}
+.rw.sm{width:52px;margin:0;flex:none}.rw.sm b{font-size:12px}.rw.sm.pie b{display:none}
+.wl-row{display:flex;gap:12px;align-items:center}
+.bar.kbar{height:14px;border-radius:10px;margin:8px 0 4px}
+.split{display:grid;grid-template-columns:128px minmax(0,1fr);gap:16px;align-items:center;margin-top:10px}
+.sp-c{position:relative}.sp-c b{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font:800 18px/1.1 Archivo,sans-serif}.sp-c b small{font:600 11px Inter,sans-serif;color:var(--mute)}
+.lg{list-style:none;margin:0;padding:0;font-size:14px}.lg li{display:grid;grid-template-columns:12px minmax(0,1fr) auto;gap:8px;align-items:center;margin:5px 0}.lg i{width:12px;height:12px;border-radius:4px}.lg span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cseg{display:flex;background:var(--card2);border-radius:14px;padding:3px;gap:3px;margin-top:4px}.cseg button{flex:1;min-height:38px;border:0;border-radius:11px;background:none;font-weight:600;font-size:14px;padding:0 10px}.cseg button.on{background:var(--train);color:#fff}
+.top .cseg{width:190px;flex:none;margin:0}
 select.pick{margin:8px 0 4px}
 </style>
 
@@ -195,5 +206,6 @@ input,select{font-size:16px;min-height:46px;padding:8px 12px;border:1px solid va
 <div id="sheet" class="sheet" role="dialog" aria-modal="true" hidden><div class="grab"></div><div id="sheet-in"></div></div>
 
 <script src="app.js"></script>
+<script src="app2.js"></script>
 </body>
 </html>
