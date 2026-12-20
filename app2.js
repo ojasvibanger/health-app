@@ -148,7 +148,7 @@ document.addEventListener('click',e=>{
     case 'weight':openWeight();break;
     case 'goals':openGoals(b.dataset.sec);break;
     case 'wpreset':{const el=$('g-water');if(el)el.value=b.dataset.v;break}
-    case 'cstyle':{const k=b.dataset.k,v=b.dataset.v;goals={...goals,[k]:v};document.querySelectorAll(`[data-act="cstyle"][data-k="${k}"]`).forEach(x=>{x.classList.toggle('on',x.dataset.v===v);x.setAttribute('aria-pressed',x.dataset.v===v)});store?.put('goals',{...goals,type:'goals'});break}
+    case 'cstyle':{const k=b.dataset.k,v=b.dataset.v;goals={...goals,[k]:v};document.querySelectorAll(`[data-act="cstyle"][data-k="${k}"]`).forEach(x=>{x.classList.toggle('on',x.dataset.v===v);x.setAttribute('aria-pressed',x.dataset.v===v)});store?.put('goals',{...goals,type:'goals'});if(k==='bgblur'||k==='bgaccent'){applyBg();bgSettingsMount()}break}
     case 'water-custom':waterCustom(b.dataset.d);break;
     case 'ex-new':newExercise('',b.dataset.from==='pick');break;
     case 'nx-back':pickExercises('');break;
