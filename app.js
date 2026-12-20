@@ -188,7 +188,7 @@ home(){
   </div>
   ${waterCard(t)}
   ${last?`<h2 class="sec">Last workout</h2>${histCard(last)}`:''}
-  ${real.length?(real.some(e=>e.sample)?`<p class="note">Some entries are sample data. <button class="ghost" data-act="clear-sample">Remove sample data</button></p>`:''):`<div class="card empty-card"><h2>Welcome to Fit log</h2><p class="mute">Start a workout, log a meal or add last night's sleep. Want to see everything filled in first?</p><button class="ghost" data-act="sample" style="margin-top:8px">Load sample data</button></div>`}`;
+  ${real.length?(real.some(e=>e.sample)?`<p class="note">Some entries are sample data. <button class="ghost" data-act="clear-sample">Remove sample data</button></p>`:''):`<div class="card empty-card"><h2>Welcome to Beyond</h2><p class="mute">Start a workout, log a meal or add last night's sleep. Want to see everything filled in first?</p><button class="ghost" data-act="sample" style="margin-top:8px">Load sample data</button></div>`}`;
 },
 train(){
   const rts=[...all('routine').sort((a,b)=>(b.t||'').localeCompare(a.t||'')),...TPL];
