@@ -1,8 +1,10 @@
 rules_version = '2';
 // Beyond security rules — paste into Firebase → Firestore Database → Rules, then tap Publish.
 // Each person can only read and change their own data.
-// The admin (ADMIN_EMAIL) can READ everyone's data, but only while config/privacy.adminCanView is true.
-// Every user can read config/privacy, which is how the app tells them whether it's on or off.
+// The admin can always READ the basic user list (users/{uid}: name, email, dates, activity counts).
+// The admin can READ what people log (entries) only while config/privacy.adminCanView is true.
+// The admin can block a user (blocked/{uid}); a blocked user can't read or change anything.
+// Every user can read config/privacy, which is how the app tells them whether developer access is on or off.
 // To make Beyond completely private (for the App Store), publish firestore.private.rules instead.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -16,7 +18,8 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/config/privacy)
         && get(/databases/$(database)/documents/config/privacy).data.adminCanView == true;
     }
-    function owner(uid) { return signedIn() && request.auth.uid == uid; }
+    function blocked(uid) { return exists(/databases/$(database)/documents/blocked/$(uid)); }
+    function owner(uid) { return signedIn() && request.auth.uid == uid && !blocked(uid); }
 
     match /config/privacy {
       allow read: if true;
@@ -25,8 +28,13 @@ service cloud.firestore {
         && request.resource.data.adminCanView is bool;
     }
 
+    match /blocked/{uid} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow write: if isAdmin() && request.auth.uid != uid;
+    }
+
     match /users/{uid} {
-      allow read: if owner(uid) || (isAdmin() && adminCanView());
+      allow read: if owner(uid) || isAdmin();
       allow write: if owner(uid);
 
       match /entries/{id} {

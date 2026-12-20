@@ -13,6 +13,8 @@ const C=window.BeyondCloud={configured:ok};
 if(!ok)return;
 
 firebase.initializeApp(CFG);
+/* App Check: proves requests come from the real Beyond site, so copies and bots can't use this Firebase. Runs only once a site key is set in firebase-config.js. */
+try{if(CFG.appCheckSiteKey&&firebase.appCheck)firebase.appCheck().activate(new firebase.appCheck.ReCaptchaV3Provider(CFG.appCheckSiteKey),true)}catch(e){}
 const auth=firebase.auth(),db=firebase.firestore();
 if(window.BEYOND_EMULATORS){auth.useEmulator('http://127.0.0.1:9099');db.useEmulator('127.0.0.1',8080)}
 db.enablePersistence({synchronizeTabs:true}).catch(()=>{});
@@ -20,7 +22,7 @@ let analytics=null;try{if(CFG.measurementId&&firebase.analytics)analytics=fireba
 const logEv=(n,p)=>{try{analytics&&analytics.logEvent(n,p||{})}catch(e){}};
 const TS=()=>firebase.firestore.FieldValue.serverTimestamp();
 
-let user=null,unsub=null,booted=false,privacy={adminCanView:false,known:false};
+let user=null,unsub=null,unblk=null,lastStats='',statsT=0,booted=false,privacy={adminCanView:false,known:false};
 const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
 const lsSet=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}};
 const isAdmin=()=>!!(user&&ADMIN&&String(user.email||'').toLowerCase()===ADMIN);
@@ -39,7 +41,7 @@ db.doc('config/privacy').onSnapshot(s=>{
 },()=>{});
 const privLine=()=>privacy.adminCanView
   ?`<b>Developer access is on.</b> ${H(DEV)}, who makes Beyond, can view what you log and your email to understand how the app is used and improve it.`
-  :`<b>Developer access is off.</b> The app doesn't let anyone but you open what you log, including ${H(DEV)}, who makes Beyond.`;
+  :`<b>Developer access is off.</b> The app doesn't let anyone but you open what you log, including ${H(DEV)}, who makes Beyond. ${H(DEV)} can still see your name, email and how much you use Beyond (not what you log), to stop misuse.`;
 function noticeCheck(){
   if(!user||!privacy.known)return;
   const k='beyond-privacy-seen-'+user.uid,now=privacy.adminCanView?'on':'off',was=lsGet(k);
@@ -51,9 +53,9 @@ function noticeCheck(){
 function privacyNote(){
   sheet(`<h2>Privacy note</h2>
   <p class="lbl">Right now</p><p>${privLine()}</p>
-  <p class="lbl">What Beyond saves online</p><p>What you log (workouts, food, water, sleep, weight, supplements, goals and settings), plus your email, name and when you signed up and last used the app. Your background photo stays on your phone only.</p>
+  <p class="lbl">What Beyond saves online</p><p>What you log (workouts, food, water, sleep, weight, supplements, goals and settings), plus your email, name, when you signed up and last used the app, and a count of how many things of each kind you've logged. Your background photo stays on your phone only.</p>
   <p class="lbl">Where it's kept</p><p>On Google Firebase servers, linked to your account. It's also kept on your phone so the app works offline.</p>
-  <p class="lbl">Who can see it</p><p>You. ${H(DEV)} can view it only while developer access is on, as shown above, and uses it only to understand how Beyond is used and improve it. It isn't sold or shared with anyone else. If developer access is switched on or off, Beyond tells you the next time you open it. While it's off, the app blocks ${H(DEV)} from your data. To be fully open with you: as the owner of Beyond's Google Firebase account, ${H(DEV)} could still technically reach stored data through Google's own admin tools, and commits not to do that while developer access is off.</p>
+  <p class="lbl">Who can see it</p><p>You. ${H(DEV)}, who makes Beyond, can always see basic account info: your name, email, when you joined and last used Beyond, and how many things of each kind you've logged (for example "12 workouts"), but not what they are. This is only used to spot misuse, such as fake accounts or someone reselling Beyond, and accounts used for misuse can be blocked.</p><p>What you log itself: ${H(DEV)} can view it only while developer access is on, as shown above, and uses it only to understand how Beyond is used and improve it. It isn't sold or shared with anyone else. If developer access is switched on or off, Beyond tells you the next time you open it. While it's off, the app blocks ${H(DEV)} from your data. To be fully open with you: as the owner of Beyond's Google Firebase account, ${H(DEV)} could still technically reach stored data through Google's own admin tools, and commits not to do that while developer access is off.</p>
   <p class="lbl">Usage stats</p><p>Beyond uses Google Analytics to count things like how many people open the app, which screens they use and what kind of phone they have. This doesn't include what you log.</p>
   <p class="lbl">Deleting your data</p><p>Goals and settings → Account → Delete account removes your account and everything you've logged from Beyond's servers.</p>
   <div class="btns"><button class="go" id="pn-ok">Done</button></div>`,()=>{$('pn-ok').onclick=closeSheet});
@@ -142,7 +144,9 @@ function saveProfile(u,isNew){
 }
 function startUser(u){
   if(unsub){unsub();unsub=null}
-  user=u;lsSet('beyond-guest',null);
+  if(unblk){unblk();unblk=null}
+  user=u;lsSet('beyond-guest',null);lastStats='';
+  unblk=db.doc('blocked/'+u.uid).onSnapshot(b=>{if(b.exists)showBlocked()},()=>{});
   E=new Map();restored=false;live=null;
   const col=entries(u.uid);
   store={
@@ -156,10 +160,24 @@ function startUser(u){
     restoreLive();render();
     const pend=s.metadata.hasPendingWrites;
     status(!online()?'Offline. Changes will upload when you\'re back online.':pend?'Saving…':'');
+    if(!s.metadata.fromCache&&!pend){clearTimeout(statsT);statsT=setTimeout(pushStats,3000)}
     if(first&&!s.metadata.fromCache){first=false;offerLocal()}
     else if(first&&!online()){first=false}
   },e=>status('Could not load your data. Check your connection and reopen Beyond.'));
   saveProfile(u);noticeCheck();refreshBoxes();
+}
+/* How much this person uses Beyond (counts only, never what they logged), for the admin list. */
+function pushStats(){
+  if(!user)return;const by={};E.forEach(e=>{if(!e||e.sample)return;const t=e.type||'other';by[t]=(by[t]||0)+1});
+  const k=JSON.stringify(by);if(k===lastStats)return;lastStats=k;
+  const total=Object.values(by).reduce((a,b)=>a+b,0);
+  db.collection('users').doc(user.uid).set({stats:{total,byType:by,updatedAt:TS()}},{merge:true}).catch(()=>{});
+}
+function showBlocked(){
+  if(unsub){unsub();unsub=null}
+  let g=$('acct-gate');if(!g){g=document.createElement('div');g.id='acct-gate';document.body.appendChild(g)}
+  g.innerHTML=`<div class="ag-in"><h1>Beyond</h1><p class="sub">This account has been blocked by ${H(DEV)}, who makes Beyond, so it can't save or load anything.</p><p class="mute">If you think this is a mistake, contact ${H(DEV)}.</p><button class="go wide" id="bk-out" type="button">Sign out</button></div>`;
+  g.hidden=false;document.body.classList.add('lock');$('bk-out').onclick=signOut;
 }
 addEventListener('online',()=>{if(user)status('')});
 addEventListener('offline',()=>{if(user)status('Offline. Changes will upload when you\'re back online.')});
@@ -245,62 +263,85 @@ async function deleteAccount(){
   }catch(e){status('Could not delete your account: '+errText(e))}
 }
 
-/* ---------- Admin (only for BEYOND_ADMIN_EMAIL) ---------- */
+/* ---------- Admin (only for BEYOND_ADMIN_EMAIL) ----------
+   Always: the list of users with their basic info and how much they log (counts only), and Block/Unblock.
+   Only while developer access is on: what each user has logged, and downloads. */
 function download(name,obj){
   const blob=new Blob([JSON.stringify(obj,null,2)],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();
   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);
 }
-const typeCount=list=>{const m={};list.forEach(e=>{const t=e.type||'other';m[t]=(m[t]||0)+1});return Object.entries(m).sort((a,b)=>b[1]-a[1])};
+const TYPE_NAME={workout:'workouts',meal:'food entries',water:'water entries',sleep:'sleep entries',weight:'weigh-ins',steps:'step entries',cardio:'cardio sessions',supplog:'supplement doses',supplist:'supplements',mind:'mind check-ins',vital:'health readings',routine:'routines',customex:'custom exercises',weekplan:'week plans',goals:'goals',active:'live workouts',other:'other'};
+const typeRows=by=>Object.entries(by||{}).sort((a,b)=>b[1]-a[1]);
+const typeLine=(by,n)=>typeRows(by).filter(([t])=>!['goals','active','supplist','weekplan'].includes(t)).slice(0,n||3).map(([t,c])=>c+' '+H(TYPE_NAME[t]||t)).join(' · ');
+const fmtUser=r=>({...r,createdAt:when(r.createdAt),lastSeen:when(r.lastSeen),stats:r.stats?{total:r.stats.total,byType:r.stats.byType}:null});
 async function setViewing(on){
   await db.doc('config/privacy').set({adminCanView:on,changedAt:TS()});
+}
+async function setBlocked(r,block){
+  if(!r||r.uid===user.uid)return false;
+  const who=r.name||r.email||'this user';
+  if(!await ask(block?`Block ${who}? They won't be able to save or load anything in Beyond until you unblock them. Their data isn't deleted.`:`Unblock ${who}? They'll be able to use Beyond again.`,block?'Block':'Unblock'))return false;
+  try{block?await db.doc('blocked/'+r.uid).set({at:TS(),email:r.email||''}):await db.doc('blocked/'+r.uid).delete();logEv(block?'admin_block':'admin_unblock');return true}
+  catch(e){status('Could not change it: '+errText(e));return false}
+}
+async function adminLoad(){
+  const [us,bl]=await Promise.all([db.collection('users').get({source:'server'}),db.collection('blocked').get({source:'server'})]);
+  const blocked=new Set(bl.docs.map(d=>d.id));
+  return us.docs.map(d=>({uid:d.id,...d.data(),blocked:blocked.has(d.id)})).sort((a,b)=>((b.lastSeen&&b.lastSeen.seconds)||0)-((a.lastSeen&&a.lastSeen.seconds)||0));
 }
 async function adminHome(){
   if(!isAdmin())return;
   const on=privacy.adminCanView;
   sheet(`<h2>Admin</h2>
     <div class="card acct"><p><b>Developer access: ${on?'On':'Off'}</b></p>
-    <p class="mute">${on?'You can view every user\'s data. Every user is told this in the app.':'The app blocks you from other users\' data, and users are told it\'s off. (The Firebase console can still show it, so don\'t open user data there while this is off.)'}</p>
-    <div class="btns"><button class="${on?'ghost':'go'}" id="ad-tog">${on?'Turn off (make data private)':'Turn on'}</button></div>
+    <p class="mute">${on?'You can open what every user has logged. Every user is told this in the app.':'You can see who uses Beyond and how much, but not what they log. Users are told it\'s off. (The Firebase console can still show it, so don\'t open user data there while this is off.)'}</p>
+    <div class="btns"><button class="${on?'ghost':'go'}" id="ad-tog">${on?'Turn off (make logs private)':'Turn on'}</button></div>
     <p class="note">Users see a "Privacy update" message the next time they open Beyond after you change this.</p></div>
-    <div id="ad-body">${on?'<p class="mute">Loading users…</p>':''}</div>
+    <div id="ad-body"><p class="mute">Loading users…</p></div>
     <div class="btns"><button class="ghost" id="ad-close">Close</button></div>`,async()=>{
     $('ad-close').onclick=closeSheet;
     $('ad-tog').onclick=async()=>{
       const next=!on;
-      if(!await ask(next?'Turn on developer access? Every user will be told you can view their data.':'Turn off developer access? You won\'t be able to view anyone else\'s data until you turn it back on.',next?'Turn on':'Turn off'))return adminHome();
+      if(!await ask(next?'Turn on developer access? Every user will be told you can view what they log.':'Turn off developer access? You won\'t be able to open anyone else\'s logs until you turn it back on.',next?'Turn on':'Turn off'))return adminHome();
       try{await setViewing(next);privacy.adminCanView=next;logEv('admin_access',{on:next})}catch(e){status('Could not change it: '+errText(e))}
       adminHome();
     };
-    if(!on)return;
     try{
-      const us=await db.collection('users').get({source:'server'});
-      const rows=us.docs.map(d=>({uid:d.id,...d.data()})).sort((a,b)=>((b.lastSeen&&b.lastSeen.seconds)||0)-((a.lastSeen&&a.lastSeen.seconds)||0));
-      const wk=Date.now()/1000-7*86400,active=rows.filter(r=>r.lastSeen&&r.lastSeen.seconds>wk).length;
-      $('ad-body').innerHTML=`<div class="stats"><div class="card"><p class="mute">Users</p><h2>${rows.length}</h2></div><div class="card"><p class="mute">Active this week</p><h2>${active}</h2></div></div>
-        <div class="btns"><button class="go" id="ad-all">Download everyone's data</button></div>
-        <p class="lbl">Users</p>${rows.map(r=>`<div class="card row"><div><b>${H(r.name||r.email||r.uid)}</b><br><span class="mute">${H(r.email||'')}</span><br><span class="note">Joined ${when(r.createdAt)} · Last used ${when(r.lastSeen)}</span></div><button class="ghost" data-uid="${H(r.uid)}">Open</button></div>`).join('')||'<p class="mute">No users yet.</p>'}`;
+      const rows=await adminLoad();
+      const wk=Date.now()/1000-7*86400,active=rows.filter(r=>r.lastSeen&&r.lastSeen.seconds>wk).length,nb=rows.filter(r=>r.blocked).length;
+      $('ad-body').innerHTML=`<div class="stats"><div class="card"><p class="mute">Users</p><h2>${rows.length}</h2></div><div class="card"><p class="mute">Active this week</p><h2>${active}</h2></div>${nb?`<div class="card"><p class="mute">Blocked</p><h2>${nb}</h2></div>`:''}</div>
+        <div class="btns"><button class="ghost" id="ad-list">Download user list</button>${on?'<button class="go" id="ad-all">Download everyone\'s data</button>':''}</div>
+        <p class="lbl">Users</p>${rows.map(r=>`<div class="card row"><div><b>${H(r.name||r.email||r.uid)}</b>${r.blocked?' <span class="danger">Blocked</span>':''}${r.uid===user.uid?' <span class="mute">(you)</span>':''}<br><span class="mute">${H(r.email||'')}</span><br><span class="note">Joined ${when(r.createdAt)} · Last used ${when(r.lastSeen)}</span><br><span class="note">${r.stats&&r.stats.total?`${r.stats.total} things logged${typeLine(r.stats.byType)?': '+typeLine(r.stats.byType):''}`:'Nothing logged yet'}</span></div><button class="ghost" data-uid="${H(r.uid)}">Open</button></div>`).join('')||'<p class="mute">No users yet.</p>'}`;
       $('ad-body').onclick=e=>{const b=e.target.closest('[data-uid]');if(b)adminUser(rows.find(r=>r.uid===b.dataset.uid))};
-      $('ad-all').onclick=async()=>{
+      $('ad-list').onclick=()=>download('beyond-users-'+today()+'.json',{exported:new Date().toISOString(),users:rows.map(fmtUser)});
+      if($('ad-all'))$('ad-all').onclick=async()=>{
         $('ad-all').disabled=true;$('ad-all').textContent='Collecting…';
-        const out=[];for(const r of rows){const s=await entries(r.uid).get({source:'server'});out.push({user:{...r,createdAt:when(r.createdAt),lastSeen:when(r.lastSeen)},entries:s.docs.map(d=>d.data())})}
-        download('beyond-all-users-'+today()+'.json',{exported:new Date().toISOString(),users:out});
+        try{const out=[];for(const r of rows){const s=await entries(r.uid).get({source:'server'});out.push({user:fmtUser(r),entries:s.docs.map(d=>d.data())})}
+          download('beyond-all-users-'+today()+'.json',{exported:new Date().toISOString(),users:out})}
+        catch(e){status('Could not collect everyone\'s data: '+errText(e))}
         $('ad-all').disabled=false;$('ad-all').textContent='Download everyone\'s data';
       };
-    }catch(e){$('ad-body').innerHTML=`<p class="danger">Could not load users: ${H(errText(e))}</p><p class="mute">Check that the security rules from firestore.rules are published and ADMIN_EMAIL in them is your email.</p>`}
+    }catch(e){$('ad-body').innerHTML=`<p class="danger">Could not load users: ${H(errText(e))}</p><p class="mute">Check that the security rules from firestore.rules are published and the admin email in them is yours.</p>`}
   });
 }
 async function adminUser(r){
   if(!r)return;
-  sheet(`<h2>${H(r.name||r.email)}</h2><p class="mute">${H(r.email||'')} · joined ${when(r.createdAt)} · last used ${when(r.lastSeen)}</p><div id="au-body"><p class="mute">Loading…</p></div><div class="btns"><button class="ghost" id="au-back">Back</button></div>`,async()=>{
+  const on=privacy.adminCanView,me=r.uid===user.uid;
+  sheet(`<h2>${H(r.name||r.email)}</h2><p class="mute">${H(r.email||'')} · joined ${when(r.createdAt)} · last used ${when(r.lastSeen)}${r.provider?' · signs in with '+H(r.provider==='google.com'?'Google':'email'):''}</p>
+    ${r.blocked?'<p class="danger"><b>Blocked.</b> This person can\'t save or load anything.</p>':''}
+    <div class="card"><p><b>${(r.stats&&r.stats.total)||0}</b> things logged</p>${typeRows(r.stats&&r.stats.byType).map(([t,n])=>`<div class="row"><span>${H(TYPE_NAME[t]||t)}</span><b>${n}</b></div>`).join('')}</div>
+    <div id="au-body">${on?'<p class="mute">Loading…</p>':'<p class="note">Turn on developer access to open what they\'ve logged.</p>'}</div>
+    <div class="btns">${me?'':`<button class="${r.blocked?'go':'ghost'}" id="au-block">${r.blocked?'Unblock':'Block this user'}</button>`}<button class="ghost" id="au-back">Back</button></div>`,async()=>{
     $('au-back').onclick=adminHome;
+    if($('au-block'))$('au-block').onclick=async()=>{if(await setBlocked(r,!r.blocked)){r.blocked=!r.blocked}adminUser(r)};
+    if(!on)return;
     try{
       const s=await entries(r.uid).get({source:'server'}),list=s.docs.map(d=>d.data());
       const g=list.find(e=>e.id==='goals');
-      $('au-body').innerHTML=`<div class="card"><p><b>${list.length}</b> things logged</p>${typeCount(list).map(([t,n])=>`<div class="row"><span>${H(t)}</span><b>${n}</b></div>`).join('')}</div>
-        ${g?`<div class="card"><p class="lbl">Goals</p><p class="mute">${['kcal','protein','water','sleep','steps'].filter(k=>g[k]!=null).map(k=>H(k)+': '+H(g[k])).join(' · ')}</p></div>`:''}
+      $('au-body').innerHTML=`${g?`<div class="card"><p class="lbl">Goals</p><p class="mute">${['kcal','protein','water','sleep','steps'].filter(k=>g[k]!=null).map(k=>H(k)+': '+H(g[k])).join(' · ')}</p></div>`:''}
         <div class="btns"><button class="go" id="au-dl">Download this user's data</button></div>`;
-      $('au-dl').onclick=()=>download('beyond-'+String(r.email||r.uid).replace(/[^a-z0-9]+/gi,'-')+'-'+today()+'.json',{user:{...r,createdAt:when(r.createdAt),lastSeen:when(r.lastSeen)},entries:list});
+      $('au-dl').onclick=()=>download('beyond-'+String(r.email||r.uid).replace(/[^a-z0-9]+/gi,'-')+'-'+today()+'.json',{user:fmtUser(r),entries:list});
     }catch(e){$('au-body').innerHTML=`<p class="danger">${H(errText(e))}</p>`}
   });
 }
