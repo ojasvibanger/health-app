@@ -197,6 +197,7 @@ train(){
   const rts=[...all('routine').sort((a,b)=>(b.t||'').localeCompare(a.t||'')),...TPL];
   const hist=[...strength(),...cardio()].sort((a,b)=>wkey(b).localeCompare(wkey(a))),cx=E.get('customex')?.list||[];
   return `<div class="top"><h1>Train</h1></div>
+  ${planCard()}
   <button class="big" data-act="start">${IC.plus}${live?'Resume workout':'Start empty workout'}</button>
   <button class="ghost wide" data-act="cardio">${''}Log cardio: run, walk, cycle…</button>
   <h2 class="sec">Routines</h2>
@@ -261,6 +262,8 @@ progress(){
   const ms30=muscleSets(W.filter(w=>w.date>=cut)),msTot=Object.values(ms30).reduce((a,b)=>a+b,0);
   return `<div class="top"><h1>Progress</h1>${segStyle()}</div>
   <div class="stats">${stat('Workouts this week',thisWk)}${stat('Week streak',streak+(streak===1?' week':' weeks'))}${stat('Volume this week',kfmt(vThis)+' kg')}${stat('vs last week',vLast?(vThis>=vLast?'+':'')+Math.round((vThis-vLast)/vLast*100)+'%':'–')}</div>
+  <h2 class="sec">Weekly plan</h2>
+  ${planProgress()}
   <h2 class="sec">Goals</h2>
   <div class="card"><div class="row"><h2>Today</h2><button class="ghost" data-act="goals">Edit goals</button></div>${goalSet(todayG,true)}</div>
   <div class="card"><h2>Goals hit, last 7 days</h2><p class="mute">Days you reached each goal (calories count when within 10%)</p>${goalSet(weekG,true)}</div>
@@ -284,7 +287,7 @@ sleep(){const d=days(14),by={};sleeps().forEach(s=>by[s.date]=s);const L=d.map(x
 progress(){const now=new Date(),mon=new Date(now.getFullYear(),now.getMonth(),now.getDate()-((now.getDay()+6)%7));const W=strength();
   const wk=Array.from({length:8},(_,i)=>new Date(mon.getFullYear(),mon.getMonth(),mon.getDate()-7*(7-i)));
   chart('c-wvol',{labels:wk.map(d=>d.getDate()+' '+MON[d.getMonth()]),values:wk.map(d=>{const a=fmt(d),b=fmt(new Date(d.getFullYear(),d.getMonth(),d.getDate()+7));return W.filter(w=>w.date>=a&&w.date<b).reduce((s,w)=>s+num(w.volume),0)}),color:'var(--train)',unit:'kg',hi:7});
-  drawPx();
+  drawPx();planChart();
   const wts=all('weight').sort((a,b)=>a.date.localeCompare(b.date)).slice(-60);if(wts.length)chart('c-wt',{kind:'line',zoom:true,join:true,labels:wts.map(w=>dm(w.date)),values:wts.map(w=>num(w.kg)),color:'var(--water)',unit:'kg'})}
 };
 function drawPx(){const b=$('px-body');if(!b||!pxSel)return;const h=exHistory(pxSel);const bw=h.every(x=>!x.best);
