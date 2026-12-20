@@ -9,8 +9,8 @@ const addD=(d,n)=>{const x=parse(d);return fmt(new Date(x.getFullYear(),x.getMon
 const planRec=()=>E.get('weekplan');
 /* the plan that applies to the week starting on Monday `ws`; the first plan also covers earlier weeks */
 const planFor=ws=>{const v=planRec()?.versions||[];if(!v.length)return null;let p=v[0];v.forEach(x=>{if(x.from<=ws)p=x});return p.days};
-const pShort=p=>!p||p.k==='rest'?'Rest':p.k==='any'?'Any':p.k==='cardio'?'Cardio':p.name.replace(/\s+day$/i,'');
-const pDesc=p=>!p||p.k==='rest'?'Rest day':p.k==='any'?`Any workout · ${p.sets} sets`:p.k==='cardio'?`Cardio · ${p.mins} min`:`${p.name} · ${p.ex.reduce((a,x)=>a+(x.sets||3),0)} sets`;
+const pShort=p=>!p||p.k==='rest'?'Rest':p.k==='any'?'Any':p.k==='cardio'?'Cardio':(p.name||'Workout').replace(/\s+day$/i,'');
+const pDesc=p=>!p||p.k==='rest'?'Rest day':p.k==='any'?`Any workout · ${p.sets} sets`:p.k==='cardio'?`Cardio · ${p.mins} min`:`${p.name||'Workout'} · ${p.ex.length} exercise${p.ex.length===1?'':'s'} · ${p.ex.reduce((a,x)=>a+(x.sets||3),0)} sets`;
 const workSets=x=>x.sets.filter(s=>s.t!=='W').length;
 /* how much of one day's plan was done: {need,did,pct} with pct 0..1, or null for a rest day */
 function scoreDay(d,p){
@@ -75,26 +75,76 @@ function planChart(){
   if(!planRec())return;const ws=monOf(today()),wk=Array.from({length:8},(_,i)=>addD(ws,-7*(7-i)));
   chart('c-plan',{labels:wk.map(w=>{const d=parse(w);return d.getDate()+' '+MON[d.getMonth()]}),values:wk.map(w=>{const s=scoreWeek(w);return s&&s.pct!=null?Math.round(s.pct*100):null}),color:'var(--train)',unit:'%',goal:100,max:100,hi:7});
 }
-/* editor */
-function openPlan(){
-  if(!store)return;const cur=planFor(monOf(today()))||PDAY.map(()=>({k:'rest'}));
-  const rts=[...all('routine').sort((a,b)=>(b.t||'').localeCompare(a.t||'')),...TPL];
-  const val=p=>!p||p.k==='rest'?'rest':p.k==='any'?'any':p.k==='cardio'?'cardio':'r:'+(rts.find(r=>r.name===p.name)?.id||'keep');
-  const opts=(p)=>{const v=val(p);return `<option value="rest" ${v==='rest'?'selected':''}>Rest</option><option value="any" ${v==='any'?'selected':''}>Any workout</option><option value="cardio" ${v==='cardio'?'selected':''}>Cardio</option>${v==='r:keep'?`<option value="r:keep" selected>${esc(p.name)}</option>`:''}${rts.length?`<optgroup label="Routines">${rts.map(r=>`<option value="r:${esc(r.id)}" ${v==='r:'+r.id?'selected':''}>${esc(r.name)}</option>`).join('')}</optgroup>`:''}`};
-  const amt=p=>p&&p.k==='any'?p.sets:p&&p.k==='cardio'?p.mins:'';
-  sheet(`<h2>Weekly plan</h2><p class="mute">Pick what you'll do each day. For a routine, the plan is its exercises and sets. For “Any workout” set how many working sets count as done, and for cardio how many minutes.</p>
-  <form id="f-plan" class="pform">${PDAY.map((d,i)=>`<div class="prow"><b>${d}</b><select id="pl-${i}" data-i="${i}" aria-label="${d}">${opts(cur[i])}</select><label class="pamt" id="pa-${i}" ${cur[i]&&(cur[i].k==='any'||cur[i].k==='cardio')?'':'hidden'}><input id="pv-${i}" type="number" min="1" inputmode="numeric" value="${amt(cur[i])}" aria-label="${d} amount"><span id="pu-${i}">${cur[i]&&cur[i].k==='cardio'?'min':'sets'}</span></label></div>`).join('')}
-  <div class="btns"><button class="go">Save plan</button>${planRec()?'<button type="button" class="ghost" data-act="plan-clear" style="color:var(--bad)">Remove plan</button>':''}</div></form>`,()=>{
-    PDAY.forEach((_,i)=>{$('pl-'+i).onchange=e=>{const v=e.target.value,show=v==='any'||v==='cardio';$('pa-'+i).hidden=!show;$('pu-'+i).textContent=v==='cardio'?'min':'sets';if(show&&!$('pv-'+i).value)$('pv-'+i).value=v==='cardio'?30:15}});
-    $('f-plan').onsubmit=e=>{e.preventDefault();
-      const days=PDAY.map((_,i)=>{const v=$('pl-'+i).value,n=Math.max(1,Math.round(num($('pv-'+i).value))||0);
-        if(v==='any')return {k:'any',sets:n||15};if(v==='cardio')return {k:'cardio',mins:n||30};
-        if(v==='r:keep')return cur[i];if(v.startsWith('r:')){const r=findRoutine(v.slice(2));if(r)return {k:'gym',name:r.name,ex:r.ex.map(x=>({n:x.n,sets:x.sets||3}))}}
-        return {k:'rest'}});
-      const ws=monOf(today()),vs=(planRec()?.versions||[]).filter(x=>x.from<ws);vs.push({from:vs.length?ws:'0000-00-00',days});
-      closeSheet();store.put('weekplan',{type:'weekplan',versions:vs,t:stamp()});toast?.('Weekly plan saved')}});
+/* editor: a draft of the week (pd) is edited day by day, then saved together */
+let pd=null,pdi=0,ppk=new Set(),ppf='All';
+const PFULL=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+const pclone=o=>JSON.parse(JSON.stringify(o));
+const pRoutines=()=>[...all('routine').sort((a,b)=>(b.t||'').localeCompare(a.t||'')),...TPL];
+function openPlan(keep){
+  if(!store)return;
+  if(!keep)pd=pclone(planFor(monOf(today()))||PDAY.map(()=>({k:'rest'})));
+  sheet(`<h2>Weekly plan</h2><p class="mute">Tap a day to choose its exercises, sets and reps, or make it cardio or a rest day.</p>
+  <div class="pdays">${pd.map((p,i)=>`<button type="button" class="pdrow" data-act="plan-day" data-i="${i}"><b>${PDAY[i]}</b><span><b>${esc(p.k==='gym'?p.name||'Workout':pShort(p))}</b><small>${esc(p.k==='gym'?p.ex.map(x=>x.n).join(', ')||'No exercises yet':pDesc(p))}</small></span><i>›</i></button>`).join('')}</div>
+  <div class="btns"><button class="go" data-act="plan-save">Save plan</button>${planRec()?'<button type="button" class="ghost" data-act="plan-clear" style="color:var(--bad)">Remove plan</button>':''}</div>`);
 }
-document.addEventListener('click',e=>{const b=e.target.closest('[data-act^="plan-"]');if(!b)return;const a=b.dataset.act;
-  if(a==='plan-edit')openPlan();
-  else if(a==='plan-clear')ask('Remove your weekly plan? Your workouts stay, only the plan and its scores go.','Remove plan').then(ok=>ok&&store?.del('weekplan'));
-  else if(a==='plan-start'){const p=planFor(monOf(today()))?.[(new Date().getDay()+6)%7];if(p&&p.k==='gym')startWorkout(p.name,p.ex)}});
+/* copy whatever is typed in the day editor into the draft */
+function pSync(){const p=pd[pdi];if(!p||!$('pd-day'))return;
+  if(p.k==='gym'){p.name=($('pd-name')?.value||'').trim();p.ex.forEach((x,j)=>{const r=$('pr-'+j)?.value.trim();x.reps=r||''})}
+  if(p.k==='any')p.sets=Math.max(1,Math.round(num($('pd-amt')?.value))||15);
+  if(p.k==='cardio')p.mins=Math.max(1,Math.round(num($('pd-amt')?.value))||30)}
+function openPlanDay(i){
+  pdi=i;const p=pd[i],k=p.k,tot=k==='gym'?p.ex.reduce((a,x)=>a+(x.sets||3),0):0;
+  const seg=[['gym','Workout'],['cardio','Cardio'],['any','Any workout'],['rest','Rest']].map(([v,l])=>`<button type="button" class="${k===v?'on':''}" data-act="plan-kind" data-k="${v}" aria-pressed="${k===v}">${l}</button>`).join('');
+  let body='';
+  if(k==='gym'){const rts=pRoutines();body=`<label class="full" style="margin-top:12px">Workout name<input id="pd-name" value="${esc(p.name||'')}" placeholder="e.g. Chest and arms" autocomplete="off"></label>
+   ${rts.length?`<label style="margin-top:10px">Start from a routine<select id="pd-from"><option value="">Choose a routine to copy its exercises…</option>${rts.map(r=>`<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('')}</select></label>`:''}
+   <div class="row" style="margin-top:16px"><h3 style="margin:0">Exercises</h3><span class="mute">${p.ex.length} exercise${p.ex.length===1?'':'s'} · ${tot} sets</span></div>
+   <div class="pexl">${p.ex.length?p.ex.map((x,j)=>`<div class="pex"><div class="pexn"><b>${esc(x.n)}</b><small>${esc(muscleOf(x.n))}</small></div>
+    <div class="stp"><button type="button" data-act="plan-set" data-j="${j}" data-d="-1" aria-label="Fewer sets" ${x.sets<=1?'disabled':''}>−</button><b>${x.sets}<small>sets</small></b><button type="button" data-act="plan-set" data-j="${j}" data-d="1" aria-label="More sets">+</button></div>
+    <input id="pr-${j}" class="preps" value="${esc(x.reps||'')}" placeholder="reps" inputmode="text" aria-label="Target reps for ${esc(x.n)}">
+    <div class="pexb">${j>0?`<button type="button" class="x" data-act="plan-up" data-j="${j}" aria-label="Move up">↑</button>`:''}<button type="button" class="x" data-act="plan-rmex" data-j="${j}" aria-label="Remove ${esc(x.n)}">${IC.x}</button></div></div>`).join(''):'<p class="mute">No exercises yet. Add the ones you want to do this day.</p>'}</div>
+   <button type="button" class="add" data-act="plan-pick" style="color:var(--train)">${IC.plus} Add exercises</button>
+   <p class="note">Reps are optional targets, like 8 or 8-12. They're filled in for you when you start this workout.</p>`}
+  else if(k==='any')body=`<label style="margin-top:14px">Working sets that count as done<input id="pd-amt" type="number" min="1" inputmode="numeric" value="${p.sets||15}"></label><p class="note">Any exercises count. Use this when you don't want to fix the exercises.</p>`;
+  else if(k==='cardio')body=`<label style="margin-top:14px">Minutes of cardio<input id="pd-amt" type="number" min="1" inputmode="numeric" value="${p.mins||30}"></label>`;
+  else body=`<p class="mute" style="margin-top:14px">Nothing planned. Rest days don't count towards your score.</p>`;
+  sheet(`<div id="pd-day"><button type="button" class="ghost pback" data-act="plan-back">‹ Week</button><h2>${PFULL[i]}</h2><div class="cseg pkind">${seg}</div>${body}
+  <div class="btns"><button type="button" class="go" data-act="plan-back">Done</button>${k!=='rest'?`<button type="button" class="ghost" data-act="plan-copy">Copy ${PDAY[i]} to another day</button>`:''}</div></div>`,()=>{
+    const f=$('pd-from');if(f)f.onchange=()=>{const r=findRoutine(f.value);if(!r)return;pSync();pd[i].ex=r.ex.map(x=>({n:x.n,sets:x.sets||3,reps:''}));if(!pd[i].name)pd[i].name=r.name;openPlanDay(i)}});
+}
+function openPlanCopy(){pSync();sheet(`<h2>Copy ${PFULL[pdi]} to…</h2><div class="menu">${PDAY.map((d,j)=>j===pdi?'':`<button data-act="plan-copyto" data-j="${j}">${PFULL[j]}<small class="mute"> · now ${esc(pShort(pd[j]))}</small></button>`).join('')}</div><button class="ghost wide" data-act="plan-day" data-i="${pdi}" style="margin-top:10px">Cancel</button>`)}
+function openPlanPick(){pSync();ppk=new Set();ppf='All';
+  sheet(`<h2>Add exercises</h2><p class="mute">${PFULL[pdi]}</p><input id="pp-q" type="search" placeholder="Search exercises" aria-label="Search exercises" autocomplete="off" style="margin-top:8px"><div class="chips" id="pp-f"></div><div id="pp-list" class="pk"></div><div class="btns"><button class="go" id="pp-add" data-act="plan-pkok" disabled>Add exercises</button><button class="ghost" data-act="plan-day" data-i="${pdi}">Cancel</button></div>`,()=>{$('pp-q').addEventListener('input',drawPlanPick);drawPlanPick()})}
+function drawPlanPick(){
+  const q=($('pp-q')?.value||'').trim().toLowerCase(),mine=E.get('customex')?.list||[],mineN=new Set(mine.map(x=>x.n)),inDay=new Set(pd[pdi].ex.map(x=>x.n));
+  $('pp-f').innerHTML=['All',...(mine.length?['Mine']:[]),...GROUPS].map(g=>`<button type="button" class="chip ${g===ppf?'on':''}" data-act="plan-pf" data-v="${g}">${g}</button>`).join('');
+  const L=allEx().filter(x=>(ppf==='All'||(ppf==='Mine'?mineN.has(x.n):x.m===ppf))&&x.n.toLowerCase().includes(q));
+  $('pp-list').innerHTML=L.map(x=>`<button type="button" class="pki ${ppk.has(x.n)?'on':''}" data-act="plan-pk" data-n="${esc(x.n)}"><span><b>${esc(x.n)}</b><small>${esc(x.m)} · ${esc(x.e)}${inDay.has(x.n)?' · already in this day':''}</small></span><i>${IC.check}</i></button>`).join('')||'<p class="mute">No exercises match. You can create your own on the Train tab.</p>';
+  const b=$('pp-add');b.disabled=!ppk.size;b.textContent=ppk.size?`Add ${ppk.size} exercise${ppk.size>1?'s':''}`:'Add exercises'}
+function savePlan(){pSync();
+  const days=pd.map(p=>p.k==='gym'&&!p.ex.length?{k:'rest'}:p.k==='gym'?{k:'gym',name:p.name||'Workout',ex:p.ex.map(x=>({n:x.n,sets:Math.max(1,x.sets||3),reps:x.reps||''}))}:p.k==='any'?{k:'any',sets:p.sets||15}:p.k==='cardio'?{k:'cardio',mins:p.mins||30}:{k:'rest'});
+  const ws=monOf(today()),vs=(planRec()?.versions||[]).filter(x=>x.from<ws);vs.push({from:vs.length?ws:'0000-00-00',days});
+  closeSheet();pd=null;store.put('weekplan',{type:'weekplan',versions:vs,t:stamp()});toast?.('Weekly plan saved')}
+/* start today's planned workout, with target reps filled in */
+function startPlanned(){const p=planFor(monOf(today()))?.[(new Date().getDay()+6)%7];if(!p||p.k!=='gym')return;
+  const had=live;startWorkout(p.name,p.ex);
+  if(!had&&live){live.ex.forEach((x,i)=>{const r=p.ex[i]?.reps;const n=parseInt(r,10);if(n>0)x.sets.forEach(s=>{if(!s.r)s.r=String(n)})});renderLive();saveLive()}}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act^="plan-"]');if(!b)return;const a=b.dataset.act,j=+b.dataset.j;
+  switch(a){
+    case 'plan-edit':openPlan();break;
+    case 'plan-save':savePlan();break;
+    case 'plan-clear':ask('Remove your weekly plan? Your workouts stay, only the plan and its scores go.','Remove plan').then(ok=>ok&&store?.del('weekplan'));break;
+    case 'plan-start':startPlanned();break;
+    case 'plan-day':if($('pd-day'))pSync();openPlanDay(+b.dataset.i);break;
+    case 'plan-back':pSync();openPlan(true);break;
+    case 'plan-kind':{pSync();const k=b.dataset.k,p=pd[pdi];if(p.k===k)break;pd[pdi]=k==='gym'?{k:'gym',name:p.name||'',ex:p.ex||[]}:k==='any'?{k:'any',sets:15,ex:p.ex,name:p.name}:k==='cardio'?{k:'cardio',mins:30,ex:p.ex,name:p.name}:{k:'rest',ex:p.ex,name:p.name};if(k==='gym'&&!pd[pdi].ex)pd[pdi].ex=[];openPlanDay(pdi);break}
+    case 'plan-set':{pSync();const x=pd[pdi].ex[j];x.sets=Math.max(1,Math.min(20,(x.sets||3)+ +b.dataset.d));openPlanDay(pdi);break}
+    case 'plan-rmex':pSync();pd[pdi].ex.splice(j,1);openPlanDay(pdi);break;
+    case 'plan-up':{pSync();const L=pd[pdi].ex;[L[j-1],L[j]]=[L[j],L[j-1]];openPlanDay(pdi);break}
+    case 'plan-pick':openPlanPick();break;
+    case 'plan-pf':ppf=b.dataset.v;drawPlanPick();break;
+    case 'plan-pk':{const n=b.dataset.n;ppk.has(n)?ppk.delete(n):ppk.add(n);drawPlanPick();break}
+    case 'plan-pkok':ppk.forEach(n=>pd[pdi].ex.push({n,sets:3,reps:''}));openPlanDay(pdi);break;
+    case 'plan-copy':openPlanCopy();break;
+    case 'plan-copyto':{const s=pclone(pd[pdi]);pd[j]=s;toast?.(`Copied to ${PFULL[j]}`);openPlanDay(pdi);break}
+  }});
