@@ -115,7 +115,7 @@ async function loadSample(){
       const mins=50+((i*7)%16);add(uid(),{type:'workout',name:r.name,date:day,start,end:start+mins*60000,mins,exercises:ex,volume:ex.reduce((a,x)=>a+volOf(x.sets),0),sets:ex.reduce((a,x)=>a+x.sets.length,0),prs,t:new Date(start).toISOString()})}
     if(dow===6&&day<=today())add(uid(),{type:'cardio',date:day,kind:'Run',mins:30+wn*2,km:r1(4.5+wn*.3),kcal:300+wn*20,t:stamp()});
     if(i>=14){const s=[['23:30','07:00',4],['00:15','07:10',3],['23:00','06:45',5],['01:00','07:30',2],['23:15','07:00',4],['22:45','06:30',5],['23:40','07:15',4]][i%7];add('sleep-'+day,{type:'sleep',date:day,bed:s[0],wake:s[1],hours:sleepHrs(s[0],s[1]),q:s[2],t:stamp()})}
-    if(i>=21){const F=[['Breakfast','Poha with peanuts',380,10,58,12],['Lunch','Dal, rice and salad',620,22,98,14],['Snack','Banana and curd',230,9,38,5],['Dinner','Paneer, 2 roti and sabzi',720,34,70,32]];
+    if(i>=21){const F=[['Meal 1','Poha with peanuts',380,10,58,12],['Meal 2','Dal, rice and salad',620,22,98,14],['Meal 3','Banana and curd',230,9,38,5],['Meal 4','Paneer, 2 roti and sabzi',720,34,70,32]];
       F.forEach((f,j)=>{if(day===today()&&j>1)return;const v=((i*37+j*53)%120)-60;add(uid(),{type:'meal',date:day,meal:f[0],food:f[1],kcal:f[2]+v,protein:f[3],carbs:f[4],fat:f[5],t:stamp()})});
       add('water-'+day,{type:'water',date:day,ml:day===today()?750:1500+(i%4)*250,t:stamp()})}
     if(i>=14&&day<=today()){add('steps-'+day,{type:'steps',date:day,n:day===today()?4200:5200+((i*2731)%6800),t:stamp()});
