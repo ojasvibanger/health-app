@@ -54,7 +54,7 @@ const QL=['','Bad','Poor','Okay','Good','Great'];
 
 /* ================= state ================= */
 let E=new Map(),store=null,live=null,restored=false,view='home',foodDate=today(),pxSel=null,pending=false;
-let goals={kcal:2200,protein:110,carbs:250,fat:70,water:2500,sleep:8,mins:45,rest:90};
+let goals={kcal:2200,protein:110,carbs:250,fat:70,water:2500,sleep:8,mins:45,rest:90,steps:8000,burn:500,km:5,height:0,theme:'light'};
 
 const all=t=>[...E.values()].filter(e=>e.type===t);
 const strength=()=>all('workout').filter(e=>Array.isArray(e.exercises));
@@ -179,6 +179,7 @@ home(){
   return `<div class="top"><div><p class="sub">${now.toLocaleDateString('en',{weekday:'long',day:'numeric',month:'long'})}</p><h1>${greet}</h1></div><button class="icon" data-act="goals" aria-label="Goals and settings">${IC.sliders}</button></div>
   <div class="week">${wk.map(d=>`<div class="day ${tr[d]?'on':''} ${d===t?'today':''}"><span>${DOW[parse(d).getDay()].slice(0,1)}</span><b>${parse(d).getDate()}</b></div>`).join('')}</div>
   ${goalSet([{l:'Training',v:mins,g:goals.mins,c:'var(--train)',val:Math.round(mins),of:`of ${goals.mins} min`},{l:'Calories',v:kc,g:goals.kcal,c:'var(--food)',val:kfmt(kc),of:`of ${kfmt(goals.kcal)}`},{l:'Sleep',v:lastSleepToday?num(ls.hours):0,g:goals.sleep,c:'var(--sleep)',val:lastSleepToday?r1(ls.hours):'–',of:`of ${goals.sleep} h`}])}
+  ${metricCards()}
   <div class="actions">
    <button class="act tr" data-act="start">${IC.train}<span>${live?'Resume workout':'Start workout'}</span></button>
    <button class="act fo" data-act="meal">${IC.food}<span>Log food</span></button>
@@ -294,6 +295,7 @@ function render(){
   if(a&&scr.contains(a)&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)){pending=true;return}
   pending=false;
   const g=E.get('goals');if(g)goals={...goals,...g};if(num(goals.water)<=30)goals.water=Math.max(1,num(goals.water))*250;
+  ['steps','burn','km'].forEach(k=>{if(!(num(goals[k])>0))goals[k]={steps:8000,burn:500,km:5}[k]});applyTheme();
   ro.disconnect();charts.clear();
   scr.innerHTML=S[view]();
   AFTER[view]?.();
@@ -302,7 +304,7 @@ function render(){
 }
 scr.addEventListener('focusout',()=>setTimeout(()=>{if(pending)render()},0));
 scr.addEventListener('change',e=>{if(e.target.id==='px-sel'){pxSel=e.target.value;drawPx()}});
-const VIEWS=['home','train','food','sleep','progress'],OLD={overview:'home',workouts:'train',diet:'food'};
+const VIEWS=['home','train','food','sleep','health','progress'],OLD={overview:'home',workouts:'train',diet:'food'};
 function route(){let v=location.hash.slice(1);v=OLD[v]||v;const nv=VIEWS.includes(v)?v:'home';const ch=nv!==view;view=nv;pending=false;document.activeElement?.blur?.();render();if(ch)scrollTo(0,0)}
 addEventListener('hashchange',route);
 
@@ -359,7 +361,7 @@ function openWeight(){
     $('f-wt').onsubmit=e=>{e.preventDefault();const d=$('wt-date').value;store.put('weight-'+d,{type:'weight',date:d,kg:num($('wt-kg').value),t:stamp()});closeSheet()}});
 }
 function openGoals(sec){
-  const D=[['kcal','Daily calories','kcal'],['protein','Protein','g'],['carbs','Carbs','g'],['fat','Fat','g']],O=[['sleep','Sleep','hours'],['mins','Training','min a day'],['rest','Rest timer','seconds']];
+  const D=[['kcal','Daily calories','kcal'],['protein','Protein','g'],['carbs','Carbs','g'],['fat','Fat','g']],O=[['sleep','Sleep','hours'],['mins','Training','min a day'],['steps','Steps','a day'],['burn','Calories to burn','kcal a day'],['km','Distance','km a day'],['rest','Rest timer','seconds'],['height','Height','cm']];
   const diet=sec==='diet',hasSample=[...E.values()].some(e=>e.sample);
   const fld=([k,l,u])=>`<label>${l} (${u})<input id="g-${k}" type="number" min="0" step="any" inputmode="decimal" value="${num(goals[k])}"></label>`;
   sheet(`<h2>${diet?'Food and water goals':'Goals and settings'}</h2>${diet?'':`<p class="lbl">Today so far</p>${goalSet([{l:'Training',v:minsBy()[today()]||0,g:goals.mins,c:'var(--train)',val:Math.round(minsBy()[today()]||0),of:`of ${goals.mins} min`},{l:'Calories',v:sumMeals(today()).kcal,g:goals.kcal,c:'var(--food)',val:kfmt(sumMeals(today()).kcal),of:`of ${kfmt(goals.kcal)}`},{l:'Water',v:water(today()),g:goals.water,c:'var(--water)',val:lit(water(today())),of:`of ${lit(goals.water)}`}],true)}`}<form id="f-goals" class="form">
@@ -368,8 +370,8 @@ function openGoals(sec){
   <p class="lbl full">Water to drink each day</p>
   <label class="full">Water (litres)<input id="g-water" type="number" min="0.1" max="10" step="0.1" inputmode="decimal" value="${r1(num(goals.water)/1000)}"></label>
   <div class="chips full">${[2,2.5,3,3.5,4].map(v=>`<button type="button" class="chip" data-act="wpreset" data-v="${v}">${v} L</button>`).join('')}</div>
-  ${diet?'':`<p class="lbl full">Sleep and training</p>${O.map(fld).join('')}`}
-  ${diet?'':`<p class="lbl full">Charts</p><div class="full"><p class="note">Goals, rings and breakdowns (muscles, macros, sleep quality…)</p>${segStyle()}</div><div class="full"><p class="note">Day-by-day charts (calories, volume, hours slept, weight…)</p>${segC('tstyle',[['auto','Mixed'],['bar','Bars'],['line','Lines']],TS())}</div><p class="full note">Chart choices are saved straight away.</p>`}
+  ${diet?'':`<p class="lbl full">Sleep, activity and body</p>${O.map(fld).join('')}`}
+  ${diet?'':`<p class="lbl full">Look</p><div class="full"><p class="note">Theme</p>${segC('theme',[['light','Light'],['dark','Dark'],['auto','Match iPhone']],['light','dark','auto'].includes(goals.theme)?goals.theme:'light')}</div><div class="full"><p class="note">Goals, rings and breakdowns (muscles, macros, sleep quality…)</p>${segStyle()}</div><div class="full"><p class="note">Day-by-day charts (calories, volume, hours slept, weight…)</p>${segC('tstyle',[['auto','Mixed'],['bar','Bars'],['line','Lines']],TS())}</div><p class="full note">Chart choices are saved straight away.</p>`}
   <button class="go full">Save goals</button></form>
   ${hasSample&&!diet?'<div class="btns"><button class="ghost" data-act="clear-sample">Remove sample data</button></div>':''}`,()=>{
     const split=()=>{const p=num($('g-protein').value)*4,c=num($('g-carbs').value)*4,f=num($('g-fat').value)*9,t=p+c+f;$('g-split').textContent=t?`Your macros add up to ${Math.round(t).toLocaleString('en-IN')} kcal (protein ${Math.round(p/t*100)}%, carbs ${Math.round(c/t*100)}%, fat ${Math.round(f/t*100)}%).`:''};
