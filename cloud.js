@@ -35,6 +35,7 @@ const online=()=>navigator.onLine!==false;
 db.doc('config/privacy').onSnapshot(s=>{
   const d=s.exists?s.data():{};privacy={adminCanView:!!d.adminCanView,changedAt:d.changedAt||null,known:true};
   noticeCheck();refreshBoxes();
+  const gp=document.querySelector('#acct-gate .ag-priv p');if(gp)gp.innerHTML=privLine();
 },()=>{});
 const privLine=()=>privacy.adminCanView
   ?`<b>Developer access is on.</b> ${H(DEV)}, who makes Beyond, can view what you log and your email to understand how the app is used and improve it.`
