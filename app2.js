@@ -42,6 +42,16 @@ $('live').addEventListener('input',e=>{const t=e.target;if(!live)return;
   const nx=row.nextElementSibling;if(nx?.classList.contains('srow')&&!prevSets(live.ex[i].n)[j+1]){const ni=nx.querySelector(`[data-f=${f}]`);if(ni)ni.placeholder=t.value}
   liveStats();saveLive();
 });
+/* swipe a set row left to remove that set */
+let sw=null;
+$('live').addEventListener('touchstart',e=>{const row=e.target.closest('.srow:not(.sh)');sw=row&&e.touches.length===1?{row,x:e.touches[0].clientX,y:e.touches[0].clientY,dx:0,on:false}:null},{passive:true});
+$('live').addEventListener('touchmove',e=>{if(!sw)return;const dx=e.touches[0].clientX-sw.x,dy=e.touches[0].clientY-sw.y;
+  if(!sw.on){if(Math.abs(dy)>12&&Math.abs(dy)>Math.abs(dx)){sw=null;return}if(dx<-12&&Math.abs(dx)>Math.abs(dy))sw.on=true;else return}
+  sw.dx=Math.min(0,dx);sw.row.style.transform=`translateX(${sw.dx}px)`;sw.row.style.background=sw.dx<-90?'color-mix(in srgb,var(--bad) 30%,transparent)':''},{passive:true});
+$('live').addEventListener('touchend',()=>{if(!sw)return;const {row,dx,on}=sw;sw=null;if(!on)return;
+  if(dx<-90&&live){const i=+row.dataset.ei,j=+row.dataset.si;row.style.transition='transform .18s,opacity .18s';row.style.transform='translateX(-110%)';row.style.opacity='0';
+    setTimeout(()=>{live.ex[i]?.sets.splice(j,1);redrawEx(i);liveStats();saveLive()},180)}
+  else{row.style.transition='transform .18s';row.style.transform='';row.style.background='';setTimeout(()=>row.style.transition='',200)}});
 function toggleDone(i,j,row){
   const x=live.ex[i],s=x.sets[j],rf=x.mode==='time'?'sec':'r';
   if(!s.d){const wi=row.querySelector('[data-f=w]'),ri=row.querySelector(`[data-f=${rf}]`);
@@ -74,8 +84,8 @@ function drawPick(){
 }
 function pickBtn(){const b=$('pk-add');if(!b)return;b.disabled=!picked.size;b.textContent=picked.size?`Add ${picked.size} exercise${picked.size>1?'s':''}`:'Add exercises'}
 function addPicked(){if(!live)return;picked.forEach(n=>live.ex.push(newEx(n,3)));const k=live.ex.length-picked.size;closeSheet();renderLive();saveLive();setTimeout(()=>$('ex-'+k)?.scrollIntoView({behavior:'smooth',block:'start'}),50)}
-function exMenu(i){const x=live.ex[i];sheet(`<h2>${esc(x.n)}</h2><div class="menu">${i>0?`<button data-act="ex-up" data-ei="${i}">Move up</button>`:''}${i<live.ex.length-1?`<button data-act="ex-down" data-ei="${i}">Move down</button>`:''}${x.sets.length>1?`<button data-act="ex-rmset" data-ei="${i}">Remove last set</button>`:''}<button class="danger" data-act="ex-rm" data-ei="${i}">Remove exercise</button></div>`)}
-function exAction(a,i){const L=live.ex;if(a==='ex-up'&&i>0)[L[i-1],L[i]]=[L[i],L[i-1]];if(a==='ex-down'&&i<L.length-1)[L[i+1],L[i]]=[L[i],L[i+1]];if(a==='ex-rmset')L[i].sets.pop();if(a==='ex-rm')L.splice(i,1);closeSheet();renderLive();saveLive()}
+function exMenu(i){const x=live.ex[i];sheet(`<h2>${esc(x.n)}</h2><div class="menu">${i>0?`<button data-act="ex-up" data-ei="${i}">Move up</button>`:''}${i<live.ex.length-1?`<button data-act="ex-down" data-ei="${i}">Move down</button>`:''}<button class="danger" data-act="ex-rm" data-ei="${i}">Remove exercise</button></div>${x.sets.length?`<p class="lbl">Remove a set</p><div class="menu">${x.sets.map((s,j)=>`<button class="danger" data-act="ex-rmset" data-ei="${i}" data-si="${j}">Set ${setLabel(x.sets,j)}${(s.w||s.r||s.sec)?` · ${esc([s.w&&x.load!=='bw'?s.w+' kg':'',x.mode==='time'?(s.sec?secTxt(parseSec(s.sec)):''):(s.r?s.r+' reps':'')].filter(Boolean).join(' × '))}`:''}${s.d?' · done':''}</button>`).join('')}</div><p class="note">Tip: you can also swipe a set left to remove it.</p>`:''}`)}
+function exAction(a,i,sj){const L=live.ex;if(a==='ex-up'&&i>0)[L[i-1],L[i]]=[L[i],L[i-1]];if(a==='ex-down'&&i<L.length-1)[L[i+1],L[i]]=[L[i],L[i+1]];if(a==='ex-rmset')L[i].sets.splice(sj,1);if(a==='ex-rm')L.splice(i,1);closeSheet();renderLive();saveLive()}
 function finish(){
   if(!live)return;
   const ex=live.ex.map(x=>{const tm=x.mode==='time',bw=x.load==='bw';return {n:x.n,note:x.note||'',mode:tm?'time':'reps',load:bw?'bw':'w',sets:x.sets.filter(s=>s.d).map(s=>tm?{w:bw?0:num(s.w),sec:parseSec(s.sec),t:s.t||'N'}:{w:bw?0:num(s.w),r:num(s.r),t:s.t||'N'})}}).filter(x=>x.sets.length);
@@ -170,7 +180,7 @@ document.addEventListener('click',e=>{
     case 'live-discard':ask('Discard this workout? Nothing will be saved.','Discard').then(ok=>ok&&discardLive());break;
     case 'live-add':pickExercises();break;
     case 'ex-menu':exMenu(ei);break;
-    case 'ex-up':case 'ex-down':case 'ex-rm':case 'ex-rmset':exAction(a,ei);break;
+    case 'ex-up':case 'ex-down':case 'ex-rm':case 'ex-rmset':exAction(a,ei,+b.dataset.si);break;
     case 'set-add':{live.ex[ei].sets.push({w:'',r:'',sec:'',t:'N',d:false});redrawEx(ei);saveLive();break}
     case 'ex-mode':{live.ex[ei].mode=b.dataset.v;redrawEx(ei);liveStats();saveLive();break}
     case 'ex-load':{live.ex[ei].load=b.dataset.v;redrawEx(ei);liveStats();saveLive();break}
