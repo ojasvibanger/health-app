@@ -14,11 +14,12 @@ const atLabel=v=>{const [d,t]=(v.at||v.date).split('T');return nice(d)+(t?' · '
 
 /* Six areas, each scored 0–100 for a set of days (null = nothing logged) */
 function axes(ds){
-  const sl={};sleeps().forEach(s=>sl[s.date]=num(s.hours));const mb=minsBy(),last=ds.at(-1);
+  const sl={};sleeps().forEach(s=>sl[s.date]=num(s.hours));const last=ds.at(-1);
   const sleep=avgOf(ds.filter(d=>sl[d]).map(d=>sl[d]/num(goals.sleep)));
   const hyd=avgOf(ds.filter(d=>water(d)>0).map(d=>water(d)/num(goals.water)));
   const stp=avgOf(ds.filter(d=>stepsOn(d)>0).map(d=>stepsOn(d)/num(goals.steps)));
-  const trn=ds.reduce((a,d)=>a+(mb[d]||0),0)/(num(goals.mins)*ds.length);
+  /* training against your goal: workouts a week, or training days a week when you set rest days */
+  const tg=tGoal(),trn=tg.target>0?trainDone(ds)/(tg.target*ds.length/7):1;
   const hr=avgOf(vitals().filter(v=>ds.includes(v.date)&&num(v.hr)&&(v.ctx||'Resting')==='Resting').map(v=>num(v.hr)));
   const hrS=hr==null?null:hr<=60?1:hr<=100?1-(hr-60)/80:Math.max(0,.5-(hr-100)/40);
   const w=weights().filter(x=>x.date<=last).at(-1),b=w?bmiOf(num(w.kg)):null;
@@ -214,3 +215,4 @@ function bgSettingsMount(){
   };
   setTimeout(go,300);
 })();
+
