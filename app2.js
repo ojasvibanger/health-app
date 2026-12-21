@@ -150,6 +150,8 @@ document.addEventListener('click',e=>{
     case 'wpreset':{const el=$('g-water');if(el)el.value=b.dataset.v;break}
     case 'cstyle':{const k=b.dataset.k,v=b.dataset.v;goals={...goals,[k]:v};document.querySelectorAll(`[data-act="cstyle"][data-k="${k}"]`).forEach(x=>{x.classList.toggle('on',x.dataset.v===v);x.setAttribute('aria-pressed',x.dataset.v===v)});store?.put('goals',{...goals,type:'goals'});if(k==='bgblur'||k==='bgaccent'){applyBg();bgSettingsMount()}break}
     case 'water-custom':waterCustom(b.dataset.d);break;
+    case 'cc-new':newCardio();break;
+    case 'cc-del':{const c=myCardio(),x=c[+b.dataset.i];if(x)ask('Delete “'+x+'” from your cardio list? Past sessions keep it.','Delete').then(ok=>ok&&store?.put('customcardio',{type:'customcardio',list:c.filter((_,k)=>k!==+b.dataset.i)}));break}
     case 'ex-new':newExercise('',b.dataset.from==='pick');break;
     case 'nx-back':pickExercises('');break;
     case 'cx-del':{const c=E.get('customex')?.list||[],x=c[+b.dataset.i];if(x)ask('Delete “'+x.n+'” from your exercises? Past workouts keep it.','Delete').then(ok=>ok&&store?.put('customex',{type:'customex',list:c.filter((_,k)=>k!==+b.dataset.i)}));break}
