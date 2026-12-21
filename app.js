@@ -64,6 +64,27 @@ const strength=()=>all('workout').filter(e=>Array.isArray(e.exercises));
 const cardio=()=>[...all('cardio'),...all('workout').filter(e=>!Array.isArray(e.exercises)).map(e=>({...e,cardio:true}))];
 const allEx=()=>[...LIB.map(([n,m,e])=>({n,m,e})),...(E.get('customex')?.list||[])];
 const muscleOf=n=>allEx().find(x=>x.n===n)?.m||'Other';
+/* Photos for exercises you create: each saved as its own small entry ('exphoto:<name>'), so it syncs with your account. */
+const exPhoto=n=>E.get('exphoto:'+n)?.p||'';
+const exThumb=(n,cls)=>{const p=exPhoto(n);return p?`<img class="exthumb ${cls||''}" src="${p}" alt="">`:''};
+/* Opens the photo picker (camera or library) and returns a small square JPEG, or '' if cancelled. */
+function choosePhoto(){return new Promise(res=>{
+  const inp=document.createElement('input');inp.type='file';inp.accept='image/*';inp.style.display='none';document.body.appendChild(inp);
+  inp.onchange=()=>{const f=inp.files&&inp.files[0];inp.remove();if(!f)return res('');
+    const url=URL.createObjectURL(f),img=new Image();
+    img.onload=()=>{const S=360,c=document.createElement('canvas');c.width=c.height=S;const k=Math.min(img.width,img.height),x=(img.width-k)/2,y=(img.height-k)/2;
+      c.getContext('2d').drawImage(img,x,y,k,k,0,0,S,S);URL.revokeObjectURL(url);res(c.toDataURL('image/jpeg',0.72))};
+    img.onerror=()=>{URL.revokeObjectURL(url);toast('Couldn’t read that photo. Try a different one.');res('')};img.src=url};
+  inp.click()})}
+function setExPhoto(n,p){if(!store)return;p?store.put('exphoto:'+n,{type:'exphoto',n,p}):store.del('exphoto:'+n)}
+function exPhotoSheet(n){
+  const p=exPhoto(n);
+  sheet(`<h2>${esc(n)}</h2>${p?`<img class="exphoto-big" src="${p}" alt="Photo of ${esc(n)}">`:'<p class="mute">No photo yet.</p>'}
+  <div class="btns" style="flex-direction:column"><button class="go wide" id="xp-new">${p?'Change photo':'Add photo'}</button>${p?'<button class="ghost wide danger" id="xp-rm">Remove photo</button>':''}<button class="ghost wide" id="xp-no">Done</button></div>`,()=>{
+    $('xp-no').onclick=closeSheet;
+    $('xp-new').onclick=async()=>{const np=await choosePhoto();if(np){setExPhoto(n,np);toast('Photo saved');exPhotoSheet(n)}};
+    if($('xp-rm'))$('xp-rm').onclick=()=>{setExPhoto(n,'');toast('Photo removed');exPhotoSheet(n)}});
+}
 const mealsOn=d=>all('meal').filter(m=>m.date===d);
 const sumMeals=d=>mealsOn(d).reduce((a,m)=>({kcal:a.kcal+num(m.kcal),protein:a.protein+num(m.protein),carbs:a.carbs+num(m.carbs),fat:a.fat+num(m.fat)}),{kcal:0,protein:0,carbs:0,fat:0});
 const kcalBy=()=>{const m={};all('meal').forEach(e=>m[e.date]=(m[e.date]||0)+num(e.kcal));return m};
@@ -179,7 +200,7 @@ home(){
   const wk=Array.from({length:7},(_,i)=>fmt(new Date(mon.getFullYear(),mon.getMonth(),mon.getDate()+i))),tr=trained();
   const mins=minsBy()[t]||0,kc=sumMeals(t).kcal,ls=sleeps().at(-1),lastSleepToday=ls&&(ls.date===t);
   const last=[...strength(),...cardio()].sort((a,b)=>wkey(b).localeCompare(wkey(a)))[0];
-  const real=[...E.values()].filter(e=>!['goals','active','customex','customcardio'].includes(e.type));
+  const real=[...E.values()].filter(e=>!['goals','active','customex','customcardio','exphoto'].includes(e.type));
   return `<div class="top"><div><p class="sub">${now.toLocaleDateString('en',{weekday:'long',day:'numeric',month:'long'})}</p><h1>${greet}</h1></div><button class="icon" data-act="goals" aria-label="Goals and settings">${IC.sliders}</button></div>
   <div class="week">${wk.map(d=>`<div class="day ${tr[d]?'on':''} ${d===t?'today':''}"><span>${DOW[parse(d).getDay()].slice(0,1)}</span><b>${parse(d).getDate()}</b></div>`).join('')}</div>
   ${goalSet([{l:'Training',v:mins,g:goals.mins,c:'var(--train)',val:Math.round(mins),of:`of ${goals.mins} min`},{l:'Calories',v:kc,g:goals.kcal,c:'var(--food)',val:kfmt(kc),of:`of ${kfmt(goals.kcal)}`},{l:'Sleep',v:lastSleepToday?num(ls.hours):0,g:goals.sleep,c:'var(--sleep)',val:lastSleepToday?r1(ls.hours):'–',of:`of ${goals.sleep} h`}])}
@@ -205,7 +226,7 @@ train(){
   <div class="rgrid">${rts.map(r=>`<div class="rcard"><div class="row"><h3>${esc(r.name)}</h3>${r.type==='routine'?`<button class="x" data-act="rt-del" data-id="${esc(r.id)}" aria-label="Delete routine">${IC.x}</button>`:'<span class="tag">Template</span>'}</div><p>${r.ex.map(x=>esc(x.n)).join(' · ')}</p><button class="go" data-act="rt-start" data-id="${esc(r.id)}">Start routine</button></div>`).join('')}</div>
   <p class="note" style="margin-top:8px">Finish any workout and tap “Save as routine” to add your own.</p>
   <h2 class="sec">My exercises</h2>
-  <div class="card">${cx.length?cx.map((x,i)=>`<div class="item"><div><b>${esc(x.n)}</b><small>${esc(x.m)} · ${esc(x.e)}</small></div><button class="x" data-act="cx-del" data-i="${i}" aria-label="Delete ${esc(x.n)}">${IC.x}</button></div>`).join(''):'<p class="mute">Exercises you create show up here and in the exercise list when you add exercises to a workout.</p>'}<button class="add" style="color:var(--train)" data-act="ex-new">${IC.plus} Create exercise</button></div>
+  <div class="card">${cx.length?cx.map((x,i)=>`<div class="item"><button class="exph" data-act="cx-photo" data-i="${i}" aria-label="Photo for ${esc(x.n)}">${exThumb(x.n)||IC.plus}</button><div style="flex:1"><b>${esc(x.n)}</b><small>${esc(x.m)} · ${esc(x.e)}${exPhoto(x.n)?'':' · tap + to add a photo'}</small></div><button class="x" data-act="cx-del" data-i="${i}" aria-label="Delete ${esc(x.n)}">${IC.x}</button></div>`).join(''):'<p class="mute">Exercises you create show up here and in the exercise list when you add exercises to a workout.</p>'}<button class="add" style="color:var(--train)" data-act="ex-new">${IC.plus} Create exercise</button></div>
   <h2 class="sec">My cardio</h2>
   <div class="card">${myCardio().length?myCardio().map((x,i)=>`<div class="item"><div><b>${esc(x)}</b><small>Your activity</small></div><button class="x" data-act="cc-del" data-i="${i}" aria-label="Delete ${esc(x)}">${IC.x}</button></div>`).join(''):'<p class="mute">Swimming, cycling, sports and more are already in the list. Add anything that’s missing here, or pick “Add your own” when you log cardio.</p>'}<button class="add" style="color:var(--train)" data-act="cc-new">${IC.plus} Add cardio activity</button></div>
   <h2 class="sec">History</h2>
@@ -430,11 +451,14 @@ function newExercise(name,fromPick){
   sheet(`<h2>Create exercise</h2><form id="f-ex" class="form"><label class="full">Exercise name<input id="nx-n" required value="${esc(name||'')}" placeholder="e.g. Cable Wrist Curl" autocomplete="off"></label>
   <label>Muscle group<select id="nx-m">${GROUPS.map(g=>`<option ${g==='Other'?'selected':''}>${g}</option>`).join('')}</select></label>
   <label>Equipment<select id="nx-e">${EQUIP.map(x=>`<option>${x}</option>`).join('')}</select></label>
+  <div class="full nx-ph"><button type="button" class="exph" id="nx-ph" aria-label="Add photo">${IC.plus}</button><span class="mute" id="nx-pht">Photo (optional): tap to take or choose one</span></div>
   <p class="full danger" id="nx-msg" role="alert"></p>
   <button class="go full">Save exercise</button>${fromPick?'<button type="button" class="ghost full" data-act="nx-back">Back to exercise list</button>':''}</form>`,()=>{
+    let ph='';
+    $('nx-ph').onclick=async()=>{const p=await choosePhoto();if(p){ph=p;$('nx-ph').innerHTML=`<img class="exthumb" src="${p}" alt="">`;$('nx-pht').textContent='Photo added. Tap it to change.'}};
     $('f-ex').onsubmit=e=>{e.preventDefault();const n=$('nx-n').value.trim();if(!n)return;
       if(allEx().some(x=>x.n.toLowerCase()===n.toLowerCase())){$('nx-msg').textContent='There’s already an exercise called “'+n+'”.';return}
-      const c=E.get('customex')?.list||[];store.put('customex',{type:'customex',list:[...c,{n,m:$('nx-m').value,e:$('nx-e').value}]},fromPick);
+      const c=E.get('customex')?.list||[];store.put('customex',{type:'customex',list:[...c,{n,m:$('nx-m').value,e:$('nx-e').value}]},fromPick);if(ph)setExPhoto(n,ph);
       if(fromPick)pickExercises(n);else{closeSheet();toast('Added '+n+' to your exercises')}}});
 }
 function nameRoutine(def,exercises){
