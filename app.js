@@ -96,6 +96,14 @@ const wkey=e=>e.date+'|'+String(e.start||Date.parse(e.t)||0).padStart(15,'0');
 const e1=s=>(s.t==='W'||!num(s.r)||!num(s.w))?0:(num(s.r)===1?num(s.w):num(s.w)*(1+num(s.r)/30));
 const setLabel=(sets,i)=>{const t=sets[i].t||'N';if(t!=='N')return t;let c=0;for(let k=0;k<=i;k++)if((sets[k].t||'N')==='N')c++;return c};
 const volOf=sets=>sets.reduce((a,s)=>a+(s.t==='W'?0:num(s.w)*num(s.r)),0);
+/* time-based sets: seconds, typed as 45 or 1:30 */
+const parseSec=v=>{v=String(v??'').trim();if(!v)return 0;if(v.includes(':')){const [m,s]=v.split(':');return Math.round(num(m)*60+num(s))}return Math.round(num(v))};
+const secTxt=s=>{s=Math.round(num(s));return s>=60?Math.floor(s/60)+':'+pad(s%60)+' min':s+' s'};
+const setTxt=s=>(num(s.w)?r1(num(s.w))+' kg × ':'')+(num(s.sec)?secTxt(s.sec):num(s.r)+' reps');
+/* how an exercise is logged: mode 'reps' or 'time', load 'w' (weight) or 'bw' (just body weight). Last time you did it wins. */
+function exDefaults(n){const w=strength().filter(w=>w.exercises.some(x=>x.n===n&&x.mode)).sort((a,b)=>(b.start||0)-(a.start||0))[0];if(w){const x=w.exercises.find(x=>x.n===n);return {mode:x.mode||'reps',load:x.load||'w'}}
+  const e=allEx().find(x=>x.n===n);return {mode:/plank|hold|hang|wall sit|l-sit/i.test(n)?'time':'reps',load:e&&e.e==='Bodyweight'?'bw':'w'}}
+const newEx=(n,sets,mode,load)=>{const d=exDefaults(n);return {n,note:'',mode:mode||d.mode,load:load||d.load,sets:Array.from({length:sets||3},()=>({w:'',r:'',sec:'',t:'N',d:false}))}};
 function prevSets(n){const before=live?live.start:Infinity;const w=strength().filter(w=>(w.start||0)<before&&w.exercises.some(x=>x.n===n)).sort((a,b)=>(b.start||0)-(a.start||0))[0];return w?w.exercises.find(x=>x.n===n).sets:[]}
 function bestE1(n,before=Infinity){let b=0;strength().forEach(w=>{if((w.start||0)<before)w.exercises.forEach(x=>{if(x.n===n)x.sets.forEach(s=>b=Math.max(b,e1(s)))})});return b}
 function exHistory(n){return strength().filter(w=>w.exercises.some(x=>x.n===n)).sort((a,b)=>(a.start||0)-(b.start||0)).map(w=>{const x=w.exercises.find(x=>x.n===n);const work=x.sets.filter(s=>s.t!=='W');return {date:w.date,best:Math.max(0,...work.map(e1)),reps:Math.max(0,...work.map(s=>num(s.r))),top:work.reduce((a,s)=>num(s.w)>num(a.w)?s:a,work[0]||{w:0,r:0}),sets:work.length}})}
@@ -208,7 +216,7 @@ function waterCard(d){const ml=water(d),g=Math.max(1,num(goals.water));const st=
 
 function histCard(e){
   if(e.cardio||e.type==='cardio')return `<div class="wcard"><div class="row"><div><h3>${esc(e.kind||'Cardio')}</h3><p class="mute">${nice(e.date)} · ${durWords(e.mins)}${num(e.km)?' · '+r1(num(e.km))+' km':''}${num(e.kcal)?' · '+Math.round(num(e.kcal))+' kcal':''}</p></div><span class="ctag">Cardio</span><button class="x" data-act="del" data-id="${esc(e.id)}" aria-label="Delete">${IC.x}</button></div></div>`;
-  return `<div class="wcard" role="button" tabindex="0" data-act="w-open" data-id="${esc(e.id)}"><div class="row"><h3>${esc(e.name)}</h3>${e.prs?.length?`<span class="pr">${e.prs.length} PR</span>`:''}</div><p class="mute">${nice(e.date)} · ${durWords(e.mins)} · ${kfmt(e.volume)} kg · ${e.sets||0} sets</p><ul>${e.exercises.slice(0,4).map(x=>`<li>${x.sets.length} × ${esc(x.n)}</li>`).join('')}${e.exercises.length>4?`<li class="mute">+${e.exercises.length-4} more</li>`:''}</ul></div>`;
+  return `<div class="wcard" role="button" tabindex="0" data-act="w-open" data-id="${esc(e.id)}"><div class="row"><h3>${esc(e.name)}</h3>${e.prs?.length?`<span class="pr">${e.prs.length} PR</span>`:''}</div><p class="mute">${nice(e.date)} · ${durWords(e.mins)} · ${kfmt(e.volume)} kg · ${e.sets||0} sets${rateOf(e)?` · <b>${rateOf(e)}/10</b>`:''}</p><ul>${e.exercises.slice(0,4).map(x=>`<li>${x.sets.length} × ${esc(x.n)}</li>`).join('')}${e.exercises.length>4?`<li class="mute">+${e.exercises.length-4} more</li>`:''}</ul></div>`;
 }
 
 const S={
@@ -216,12 +224,12 @@ home(){
   const t=today(),h=new Date().getHours(),greet=h<5?'Up late?':h<12?'Good morning':h<17?'Good afternoon':'Good evening';
   const now=new Date(),mon=new Date(now.getFullYear(),now.getMonth(),now.getDate()-((now.getDay()+6)%7));
   const wk=Array.from({length:7},(_,i)=>fmt(new Date(mon.getFullYear(),mon.getMonth(),mon.getDate()+i))),tr=trained();
-  const mins=minsBy()[t]||0,kc=sumMeals(t).kcal,ls=sleeps().at(-1),lastSleepToday=ls&&(ls.date===t);
+  const rt=ratingBy()[t]||0,kc=sumMeals(t).kcal,ls=sleeps().at(-1),lastSleepToday=ls&&(ls.date===t);
   const last=[...strength(),...cardio()].sort((a,b)=>wkey(b).localeCompare(wkey(a)))[0];
-  const real=[...E.values()].filter(e=>!['goals','active','customex','customcardio','exphoto'].includes(e.type));
+  const real=[...E.values()].filter(e=>!['goals','active','customex','customcardio','exphoto','ratecats'].includes(e.type));
   return `<div class="top"><div><p class="sub">${now.toLocaleDateString('en',{weekday:'long',day:'numeric',month:'long'})}</p><h1>${greet}</h1></div><button class="icon" data-act="goals" aria-label="Goals and settings">${IC.sliders}</button></div>
   <div class="week">${wk.map(d=>`<div class="day ${tr[d]?'on':''} ${d===t?'today':''}"><span>${DOW[parse(d).getDay()].slice(0,1)}</span><b>${parse(d).getDate()}</b></div>`).join('')}</div>
-  ${goalSet([{l:'Training',v:mins,g:goals.mins,c:'var(--train)',val:Math.round(mins),of:`of ${goals.mins} min`},{l:'Calories',v:kc,g:goals.kcal,c:'var(--food)',val:kfmt(kc),of:`of ${kfmt(goals.kcal)}`},{l:'Sleep',v:lastSleepToday?num(ls.hours):0,g:goals.sleep,c:'var(--sleep)',val:lastSleepToday?r1(ls.hours):'–',of:`of ${goals.sleep} h`}])}
+  ${goalSet([{l:'Session',v:rt,g:10,c:'var(--train)',val:rt?r1(rt)+'/10':'–',of:'your rating'},{l:'Calories',v:kc,g:goals.kcal,c:'var(--food)',val:kfmt(kc),of:`of ${kfmt(goals.kcal)}`},{l:'Sleep',v:lastSleepToday?num(ls.hours):0,g:goals.sleep,c:'var(--sleep)',val:lastSleepToday?r1(ls.hours):'–',of:`of ${goals.sleep} h`}])}
   ${metricCards()}
   <div class="actions">
    <button class="act tr" data-act="start">${IC.train}<span>${live?'Resume workout':'Start workout'}</span></button>
@@ -295,11 +303,11 @@ progress(){
   const wts=all('weight').sort((a,b)=>a.date.localeCompare(b.date)),lw=wts.at(-1);
   const old=wts.filter(w=>w.date<=fmt(new Date(now.getFullYear(),now.getMonth(),now.getDate()-30))).at(-1)||wts[0];
   const chg=lw&&old&&lw!==old?r1(num(lw.kg)-num(old.kg)):null;
-  const t0=today(),d7=days(7),kcB=kcalBy(),mnB=minsBy(),slB={},prB={},mac={p:0,c:0,f:0};sleeps().forEach(s=>slB[s.date]=num(s.hours));
+  const t0=today(),d7=days(7),kcB=kcalBy(),rtB=ratingBy(),slB={},prB={},mac={p:0,c:0,f:0};sleeps().forEach(s=>slB[s.date]=num(s.hours));
   all('meal').forEach(e=>{prB[e.date]=(prB[e.date]||0)+num(e.protein);if(d7.includes(e.date)){mac.p+=num(e.protein)*4;mac.c+=num(e.carbs)*4;mac.f+=num(e.fat)*9}});
   const tm=sumMeals(t0),hits=f=>d7.filter(f).length,wk7=(l,n,c)=>({l,v:n,g:7,c,val:n+'/7',of:'days'});
-  const todayG=[{l:'Training',v:mnB[t0]||0,g:goals.mins,c:'var(--train)',val:Math.round(mnB[t0]||0),of:`of ${goals.mins} min`},{l:'Calories',v:tm.kcal,g:goals.kcal,c:'var(--food)',val:kfmt(tm.kcal),of:`of ${kfmt(goals.kcal)}`},{l:'Sleep',v:slB[t0]||0,g:goals.sleep,c:'var(--sleep)',val:slB[t0]?r1(slB[t0]):'–',of:`of ${goals.sleep} h`},{l:'Water',v:water(t0),g:goals.water,c:'var(--water)',val:lit(water(t0)),of:`of ${lit(goals.water)}`},{l:'Protein',v:tm.protein,g:goals.protein,c:'#2bb673',val:Math.round(tm.protein)+' g',of:`of ${goals.protein} g`}];
-  const weekG=[wk7('Training',hits(d=>(mnB[d]||0)>=goals.mins),'var(--train)'),wk7('Calories',hits(d=>kcB[d]&&Math.abs(kcB[d]-goals.kcal)<=goals.kcal*.1),'var(--food)'),wk7('Sleep',hits(d=>(slB[d]||0)>=goals.sleep),'var(--sleep)'),wk7('Water',hits(d=>water(d)>=goals.water),'var(--water)'),wk7('Protein',hits(d=>(prB[d]||0)>=goals.protein),'#2bb673')];
+  const todayG=[{l:'Session',v:rtB[t0]||0,g:10,c:'var(--train)',val:rtB[t0]?r1(rtB[t0])+'/10':'–',of:'your rating'},{l:'Calories',v:tm.kcal,g:goals.kcal,c:'var(--food)',val:kfmt(tm.kcal),of:`of ${kfmt(goals.kcal)}`},{l:'Sleep',v:slB[t0]||0,g:goals.sleep,c:'var(--sleep)',val:slB[t0]?r1(slB[t0]):'–',of:`of ${goals.sleep} h`},{l:'Water',v:water(t0),g:goals.water,c:'var(--water)',val:lit(water(t0)),of:`of ${lit(goals.water)}`},{l:'Protein',v:tm.protein,g:goals.protein,c:'#2bb673',val:Math.round(tm.protein)+' g',of:`of ${goals.protein} g`}];
+  const weekG=[wk7('Rated',hits(d=>rtB[d]>0),'var(--train)'),wk7('Calories',hits(d=>kcB[d]&&Math.abs(kcB[d]-goals.kcal)<=goals.kcal*.1),'var(--food)'),wk7('Sleep',hits(d=>(slB[d]||0)>=goals.sleep),'var(--sleep)'),wk7('Water',hits(d=>water(d)>=goals.water),'var(--water)'),wk7('Protein',hits(d=>(prB[d]||0)>=goals.protein),'#2bb673')];
   const types={};if(true){W.filter(w=>w.date>=cut).forEach(()=>types.Gym=(types.Gym||0)+1);C.filter(c=>c.date>=cut).forEach(c=>{const k=c.kind||'Cardio';types[k]=(types[k]||0)+1})}
   const ms30=muscleSets(W.filter(w=>w.date>=cut)),msTot=Object.values(ms30).reduce((a,b)=>a+b,0);
   return `<div class="top"><h1>Progress</h1>${segStyle()}</div>
@@ -308,7 +316,7 @@ progress(){
   ${planProgress()}
   <h2 class="sec">Goals</h2>
   <div class="card"><div class="row"><h2>Today</h2><button class="ghost" data-act="goals">Edit goals</button></div>${goalSet(todayG,true)}</div>
-  <div class="card"><h2>Goals hit, last 7 days</h2><p class="mute">Days you reached each goal (calories count when within 10%)</p>${goalSet(weekG,true)}</div>
+  <div class="card"><h2>Goals hit, last 7 days</h2><p class="mute">Days you reached each goal (calories count when within 10%; Rated is days you rated a workout)</p>${goalSet(weekG,true)}</div>
   <div class="card"><h2>Macro split, last 7 days</h2><p class="mute">Share of your calories from protein, carbs and fat</p>${split([['Protein',mac.p,'var(--train)'],['Carbs',mac.c,'var(--food)'],['Fat',mac.f,'var(--sleep)']],'kcal',kfmt(mac.p+mac.c+mac.f)+'<small>kcal</small>')}</div>
   <h2 class="sec">Training</h2>
   <div class="card"><h2>Training calendar</h2><p class="mute">Last 16 weeks · bright = gym, faint = cardio</p><div class="heat">${cells}</div></div>
@@ -439,10 +447,10 @@ function openWeight(){
     $('f-wt').onsubmit=e=>{e.preventDefault();const d=$('wt-date').value;store.put('weight-'+d,{type:'weight',date:d,kg:num($('wt-kg').value),t:stamp()});closeSheet()}});
 }
 function openGoals(sec){
-  const D=[['kcal','Daily calories','kcal'],['protein','Protein','g'],['carbs','Carbs','g'],['fat','Fat','g']],O=[['sleep','Sleep','hours'],['mins','Training','min a day'],['steps','Steps','a day'],['burn','Calories to burn','kcal a day'],['km','Distance','km a day'],['rest','Rest timer','seconds'],['height','Height','cm']];
+  const D=[['kcal','Daily calories','kcal'],['protein','Protein','g'],['carbs','Carbs','g'],['fat','Fat','g']],O=[['sleep','Sleep','hours'],['steps','Steps','a day'],['burn','Calories to burn','kcal a day'],['km','Distance','km a day'],['rest','Rest timer','seconds'],['height','Height','cm']];
   const diet=sec==='diet',hasSample=[...E.values()].some(e=>e.sample);
   const fld=([k,l,u])=>`<label>${l} (${u})<input id="g-${k}" type="number" min="0" step="any" inputmode="decimal" value="${num(goals[k])}"></label>`;
-  sheet(`<h2>${diet?'Food and water goals':'Goals and settings'}</h2>${diet?'':`<p class="lbl">Today so far</p>${goalSet([{l:'Training',v:minsBy()[today()]||0,g:goals.mins,c:'var(--train)',val:Math.round(minsBy()[today()]||0),of:`of ${goals.mins} min`},{l:'Calories',v:sumMeals(today()).kcal,g:goals.kcal,c:'var(--food)',val:kfmt(sumMeals(today()).kcal),of:`of ${kfmt(goals.kcal)}`},{l:'Water',v:water(today()),g:goals.water,c:'var(--water)',val:lit(water(today())),of:`of ${lit(goals.water)}`}],true)}`}<form id="f-goals" class="form">
+  sheet(`<h2>${diet?'Food and water goals':'Goals and settings'}</h2>${diet?'':`<p class="lbl">Today so far</p>${goalSet([{l:'Session',v:ratingBy()[today()]||0,g:10,c:'var(--train)',val:ratingBy()[today()]?r1(ratingBy()[today()])+'/10':'–',of:'your rating'},{l:'Calories',v:sumMeals(today()).kcal,g:goals.kcal,c:'var(--food)',val:kfmt(sumMeals(today()).kcal),of:`of ${kfmt(goals.kcal)}`},{l:'Water',v:water(today()),g:goals.water,c:'var(--water)',val:lit(water(today())),of:`of ${lit(goals.water)}`}],true)}`}<form id="f-goals" class="form">
   <p class="lbl full">Food</p>${D.map(fld).join('')}
   <p class="full note" id="g-split"></p>
   <p class="lbl full">Water to drink each day</p>
@@ -481,12 +489,14 @@ function newExercise(name,fromPick){
 }
 function nameRoutine(def,exercises){
   sheet(`<h2>Save as routine</h2><p class="mute">${exercises.map(x=>esc(x.n)).join(' · ')}</p><form id="f-rt" class="form"><label class="full">Routine name<input id="rt-name" required value="${esc(def)}"></label><button class="go full">Save routine</button></form>`,()=>{
-    $('f-rt').onsubmit=e=>{e.preventDefault();store?.put(uid(),{type:'routine',name:$('rt-name').value.trim()||def,ex:exercises.map(x=>({n:x.n,sets:Math.max(1,x.sets.length||x.sets||3)})),t:stamp()});closeSheet()}});
+    $('f-rt').onsubmit=e=>{e.preventDefault();store?.put(uid(),{type:'routine',name:$('rt-name').value.trim()||def,ex:exercises.map(x=>({n:x.n,sets:Math.max(1,x.sets.length||x.sets||3),mode:x.mode,load:x.load})),t:stamp()});closeSheet()}});
 }
 function openWorkout(id){
   const w=E.get(id);if(!w)return;const prn=new Set((w.prs||[]).map(p=>p.n));
   sheet(`<h2>${esc(w.name)}</h2><p class="mute">${nice(w.date)} · ${durWords(w.mins)} · ${kfmt(w.volume)} kg · ${w.sets||0} sets</p>
-  ${w.exercises.map(x=>{const b=Math.max(0,...x.sets.map(e1));return `<div class="dex"><div class="row"><h3>${esc(x.n)}</h3>${prn.has(x.n)?'<span class="pr">PR</span>':''}</div>${x.note?`<p class="mute">${esc(x.note)}</p>`:''}<ol>${x.sets.map((s,i)=>`<li><span class="stype t-${s.t||'N'}">${setLabel(x.sets,i)}</span>${num(s.w)?r1(num(s.w))+' kg × ':''}${num(s.r)} reps${b&&e1(s)===b?' <span class="mute">· best set</span>':''}</li>`).join('')}</ol></div>`}).join('')}
+  ${w.exercises.map(x=>{const b=Math.max(0,...x.sets.map(e1));return `<div class="dex"><div class="row"><h3>${esc(x.n)}</h3>${prn.has(x.n)?'<span class="pr">PR</span>':''}</div>${x.note?`<p class="mute">${esc(x.note)}</p>`:''}<ol>${x.sets.map((s,i)=>`<li><span class="stype t-${s.t||'N'}">${setLabel(x.sets,i)}</span>${x.load==='bw'?'Body weight × ':''}${setTxt(s)}${b&&e1(s)===b?' <span class="mute">· best set</span>':''}</li>`).join('')}</ol></div>`}).join('')}
+  ${rateHTML(id)}
   <div class="btns"><button class="go" data-act="w-repeat" data-id="${esc(id)}">Repeat this workout</button><button class="ghost" data-act="w-routine" data-id="${esc(id)}">Save as routine</button><button class="ghost danger" data-act="w-del" data-id="${esc(id)}">Delete workout</button></div>`);
 }
+
 
