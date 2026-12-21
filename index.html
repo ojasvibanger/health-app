@@ -163,6 +163,12 @@ body.lock .rest{bottom:calc(16px + env(safe-area-inset-bottom))}
 .exh h3{color:var(--train);font-size:17px}.exh small{color:var(--mute);font-size:13px}
 .exnote{border:0;background:none;width:100%;padding:6px 4px 8px;font-size:15px}
 .srow{display:grid;grid-template-columns:38px minmax(0,1fr) 70px 60px 44px;gap:6px;align-items:center;padding:4px;border-radius:12px;transition:background .2s}
+.exopt{display:flex;gap:8px;margin:0 0 6px}.exopt .cseg{flex:1;margin:0}.exopt .cseg button{min-height:32px;font-size:13px;padding:0 4px;white-space:nowrap}
+.bwc{display:grid;place-items:center;min-height:40px;border-radius:10px;background:var(--card2);color:var(--mute);font-weight:700;font-size:14px}
+.rate{margin:12px 0}.rate h3{margin:0}.rate .lbl{margin:14px 0 2px}
+.rrow{margin-top:10px}.rrow .row{align-items:baseline}.rrow b{font-size:15px}.rrow .rv{font:800 17px var(--fd,inherit)}.rrow .rv small{font-size:12px;color:var(--mute);font-weight:600}.rrow.rbig b{font-size:17px}.rrow.rbig .rv{font-size:24px}
+.r10{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:3px;margin-top:6px}.r10 button{min-height:36px;border:0;border-radius:9px;background:color-mix(in srgb,var(--ink) 8%,transparent);font-weight:700;font-size:13px;padding:0;color:var(--ink)}.r10 button.on{background:color-mix(in srgb,var(--train) 55%,var(--card2));color:#fff}.r10 button[aria-pressed="true"]{background:var(--train)}.rrow.rbig .r10 button{min-height:42px;font-size:15px}
+.radd{display:flex;gap:8px;margin-top:14px}.radd input{flex:1;min-width:0;background:color-mix(in srgb,var(--ink) 6%,transparent);border:0;border-radius:12px;min-height:42px;padding:0 12px}
 .srow.sh{font-size:13px;color:var(--mute);text-align:center;padding-block:4px}
 .srow input{min-height:40px;text-align:center;border:0;border-radius:10px;background:var(--card2);font-weight:700;font-size:16px;padding:0 2px;width:100%}
 .stype{height:38px;border:0;border-radius:10px;background:var(--card2);font-weight:800}
@@ -340,6 +346,7 @@ nav.tabs{grid-template-columns:repeat(8,minmax(0,1fr));padding:5px;left:6px;righ
 <script src="health.js"></script>
 <script src="plan.js"></script>
 <script src="supps.js"></script>
+<script src="rate.js"></script>
 <script src="app2.js"></script>
 <script src="mind.js"></script>
 <script src="dash.js"></script>
@@ -420,3 +427,4 @@ nav.tabs a:active,nav.tabs button:active{transform:scale(.9)}
 </style>
 </body>
 </html>
+
