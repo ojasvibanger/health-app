@@ -159,6 +159,8 @@ body.lock .rest{bottom:calc(16px + env(safe-area-inset-bottom))}
 .lbody{max-width:680px;margin:0 auto;padding:14px 12px}
 .lname{font:800 26px var(--fd);border:0;background:none;width:100%;padding:4px 2px;margin-bottom:8px}
 .exb{background:var(--card);border-radius:22px;padding:14px 10px;margin-bottom:12px}
+.exb.ss{border-left:5px solid var(--ssc)}.exb.ssnext{margin-bottom:5px;border-bottom-left-radius:8px}.exb.ss+.exb.ss{border-top-left-radius:8px}
+.sstag{display:inline-block;margin:0 4px 6px;padding:2px 9px;border-radius:9px;font-size:12px;font-weight:800;color:#fff;background:var(--ssc);vertical-align:middle}.dex h3 .sstag{margin:0 0 0 8px}
 .exh{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:0 4px}
 .exh h3{color:var(--train);font-size:17px}.exh small{color:var(--mute);font-size:13px}
 .exnote{border:0;background:none;width:100%;padding:6px 4px 8px;font-size:15px}
@@ -347,6 +349,7 @@ nav.tabs{grid-template-columns:repeat(8,minmax(0,1fr));padding:5px;left:6px;righ
 <script src="plan.js"></script>
 <script src="supps.js"></script>
 <script src="rate.js"></script>
+<script src="superset.js"></script>
 <script src="app2.js"></script>
 <script src="mind.js"></script>
 <script src="dash.js"></script>
