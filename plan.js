@@ -155,7 +155,7 @@ function drawPlanPick(){
 /* start today's planned workout, with target reps filled in */
 function startPlanned(){const p=planFor(monOf(today()))?.[(new Date().getDay()+6)%7];if(!p||p.k!=='gym')return;
   const had=live;startWorkout(p.name,p.ex);
-  if(!had&&live){live.ex.forEach((x,i)=>{const r=p.ex[i]?.reps;const n=parseInt(r,10);if(n>0)x.sets.forEach(s=>{if(!s.r)s.r=String(n)})});renderLive();saveLive()}}
+  if(!had&&live){live.ex.forEach((x,i)=>{if(x.mode==='time')return;const r=p.ex[i]?.reps;const n=parseInt(r,10);if(n>0)x.sets.forEach(s=>{if(!s.r)s.r=String(n)})});renderLive();saveLive()}}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act^="plan-"]');if(!b)return;const a=b.dataset.act,j=+b.dataset.j;
   switch(a){
     case 'plan-edit':openPlan();break;
@@ -183,3 +183,4 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act^="plan
     case 'plan-copy':openPlanCopy();break;
     case 'plan-copyto':{const s=pclone(pd[pdi]);pd[j]=s;toast?.(`Copied to ${PFULL[j]}`);openPlanDay(pdi);break}
   }});
+
