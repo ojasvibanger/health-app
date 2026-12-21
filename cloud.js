@@ -147,6 +147,13 @@ function saveProfile(u,isNew){
 }
 function stopListeners(){[unsub,unblk,unrem,unwait].forEach(f=>{try{f&&f()}catch(e){}});unsub=unblk=unrem=unwait=null}
 const memKey=u=>'beyond-member-'+u.uid;
+/* A copy of this person's data on this phone, so Beyond can show it the moment it opens
+   (Firebase keeps its own copy on the phone too). Removed on sign-out. */
+const CKEY='beyond-cache',QKEY='beyond-queue';let cacheT=0;
+function writeCache(u){if(!u||user!==u||!unsub)return;try{localStorage.setItem(CKEY,JSON.stringify({uid:u.uid,e:[...E.values()]}))}catch(e){lsSet(CKEY,null)}}
+function keepCache(u){clearTimeout(cacheT);cacheT=setTimeout(()=>writeCache(u),300)}
+addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&user){clearTimeout(cacheT);writeCache(user)}});
+function dropCache(){clearTimeout(cacheT);lsSet(CKEY,null);lsSet(QKEY,null)}
 /* Invite-only: is this account allowed in? 'member' | 'waiting' | 'verify' | 'removed' | 'blocked' | 'offline'.
    The security rules check the same thing on Google's side, so this only decides which screen to show. */
 async function accessState(u){
@@ -162,6 +169,15 @@ async function accessState(u){
 }
 async function startUser(u){
   stopListeners();user=u;lsSet('beyond-guest',null);
+  if(!isAdmin()&&lsGet(memKey(u))==='1'){
+    /* Already let in before: open straight away and double-check in the background */
+    startSync(u);
+    accessState(u).then(st=>{
+      if(user!==u||st==='member'||st==='offline')return;
+      lsSet(memKey(u),null);dropCache();stopListeners();st==='blocked'?showBlocked():showWaiting(st);
+    }).catch(()=>{});
+    return;
+  }
   if(!isAdmin()){
     status('Checking your account…');
     const st=await accessState(u);
@@ -179,24 +195,29 @@ function startSync(u){
   unblk=db.doc('blocked/'+u.uid).onSnapshot(b=>{if(b.exists)showBlocked()},()=>{});
   unrem=db.doc('removed/'+u.uid).onSnapshot(async r=>{
     if(!r.exists||user!==u)return;
-    lsSet(memKey(u),null);stopListeners();
+    lsSet(memKey(u),null);stopListeners();dropCache();
     if(r.data().deleteData&&lsGet('beyond-wiped-'+u.uid)!=='1'){
       lsSet('beyond-wiped-'+u.uid,'1');try{await db.terminate();await db.clearPersistence()}catch(e){}
       location.reload();return;
     }
     showWaiting('removed');
   },()=>{});
-  E=new Map();restored=false;live=null;
+  const early=window.BeyondEarly;window.BeyondEarly=null;
+  const same=!!early&&early.uid===u.uid;
+  if(!same){E=new Map();restored=false;live=null}else if(!live)restored=false;
+  if(early&&!same)dropCache();
   const col=entries(u.uid);
   store={
     async put(id,o,q){const v={...o,id};E.set(id,v);q||render();col.doc(docId(id)).set(clean(v)).catch(()=>status('Could not save to your account. It\'ll try again when you reopen Beyond.'))},
     async del(id,q){E.delete(id);q||render();col.doc(docId(id)).delete().catch(()=>status('Could not delete from your account. Try again later.'))}
   };
-  status(online()?'Loading your data…':'Offline. Showing what\'s saved on this phone.');
+  if(same&&early.queue.length){early.queue.forEach(([k,id,v])=>{try{k==='put'?store.put(id,v,true):store.del(id,true)}catch(e){}})}
+  lsSet(QKEY,null);
+  if(!same||!E.size)status(online()?'Loading your data…':'Offline. Showing what\'s saved on this phone.');
   let first=true;
   unsub=col.onSnapshot({includeMetadataChanges:true},s=>{
     E=new Map(s.docs.map(d=>{const v=d.data();const id=v.id||d.id;return [id,{...v,id}]}));
-    restoreLive();render();
+    restoreLive();render();keepCache(u);
     const pend=s.metadata.hasPendingWrites;
     status(!online()?'Offline. Changes will upload when you\'re back online.':pend?'Saving…':'');
     if(!s.metadata.fromCache&&!pend){clearTimeout(statsT);statsT=setTimeout(pushStats,3000)}
@@ -213,14 +234,14 @@ function pushStats(){
   db.collection('users').doc(user.uid).set({stats:{total,byType:by,updatedAt:TS()}},{merge:true}).catch(()=>{});
 }
 function showBlocked(){
-  stopListeners();E=new Map();store=null;render();
+  stopListeners();dropCache();E=new Map();store=null;render();
   let g=$('acct-gate');if(!g){g=document.createElement('div');g.id='acct-gate';document.body.appendChild(g)}
   g.innerHTML=`<div class="ag-in"><h1>Beyond</h1><p class="sub">This account has been blocked by ${H(DEV)}, who makes Beyond, so it can't save or load anything.</p><p class="mute">If you think this is a mistake, contact ${H(DEV)}.</p><button class="go wide" id="bk-out" type="button">Sign out</button></div>`;
   g.hidden=false;document.body.classList.add('lock');$('bk-out').onclick=signOut;
 }
 /* Waiting for approval (or removed): ask to join, email the developer, and get let in automatically once approved. */
 function showWaiting(st){
-  E=new Map();store=null;render();
+  dropCache();live=null;$('live').hidden=true;E=new Map();store=null;render();
   let g=$('acct-gate');if(!g){g=document.createElement('div');g.id='acct-gate';document.body.appendChild(g)}
   const u=user,em=u.email||'',nm=u.displayName||'',removed=st==='removed',verify=st==='verify',off=st==='offline';
   const mail='mailto:'+encodeURIComponent(ADMIN)+'?subject='+encodeURIComponent('Beyond: please approve my account')+'&body='+encodeURIComponent(`Hi ${DEV},\n\nPlease let me into Beyond.\n\nName: ${nm||'-'}\nAccount email: ${em}\n\nThanks!`);
@@ -276,7 +297,7 @@ C.boot=function(){
   auth.getRedirectResult().then(r=>{if(r&&r.user)logEv(r.additionalUserInfo&&r.additionalUserInfo.isNewUser?'sign_up':'login',{method:'google'})}).catch(e=>{if(!user)gate(errText(e))});
   auth.onAuthStateChanged(u=>{
     if(u){hideGate();startUser(u)}
-    else{stopListeners();user=null;
+    else{stopListeners();user=null;dropCache();
       if(lsGet('beyond-guest')==='1')startGuest();else{E=new Map();store=null;render();gateMode='in';gate()}}
   });
 };
@@ -307,7 +328,7 @@ async function act(a,b){
   if(a==='admin')return adminHome();
 }
 async function signOut(){
-  stopListeners();
+  stopListeners();dropCache();
   try{await auth.signOut()}catch(e){}
   try{await db.terminate();await db.clearPersistence()}catch(e){}
   location.reload();
