@@ -1,4 +1,6 @@
 /* Beyond accounts and online sync (Firebase).
+   - Invite-only: a new account waits on a "waiting for approval" screen until the admin approves it,
+     unless the admin invited that email. The admin can remove people (keeping or deleting their data).
    - Sign in with email + password or Google.
    - Everything you log is saved on the phone first and uploaded when online (works offline).
    - Each person's data is private to them. The developer can view it only while
@@ -22,7 +24,7 @@ let analytics=null;try{if(CFG.measurementId&&firebase.analytics)analytics=fireba
 const logEv=(n,p)=>{try{analytics&&analytics.logEvent(n,p||{})}catch(e){}};
 const TS=()=>firebase.firestore.FieldValue.serverTimestamp();
 
-let user=null,unsub=null,unblk=null,lastStats='',statsT=0,booted=false,privacy={adminCanView:false,known:false};
+let unrem=null,unwait=null,user=null,unsub=null,unblk=null,lastStats='',statsT=0,booted=false,privacy={adminCanView:false,known:false};
 const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
 const lsSet=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}};
 const isAdmin=()=>!!(user&&ADMIN&&String(user.email||'').toLowerCase()===ADMIN);
@@ -56,6 +58,7 @@ function privacyNote(){
   <p class="lbl">What Beyond saves online</p><p>What you log (workouts, food, water, sleep, weight, supplements, goals and settings), plus your email, name, when you signed up and last used the app, and a count of how many things of each kind you've logged. Your background photo stays on your phone only.</p>
   <p class="lbl">Where it's kept</p><p>On Google Firebase servers, linked to your account. It's also kept on your phone so the app works offline.</p>
   <p class="lbl">Who can see it</p><p>You. ${H(DEV)}, who makes Beyond, can always see basic account info: your name, email, when you joined and last used Beyond, and how many things of each kind you've logged (for example "12 workouts"), but not what they are. This is only used to spot misuse, such as fake accounts or someone reselling Beyond, and accounts used for misuse can be blocked.</p><p>What you log itself: ${H(DEV)} can view it only while developer access is on, as shown above, and uses it only to understand how Beyond is used and improve it. It isn't sold or shared with anyone else. If developer access is switched on or off, Beyond tells you the next time you open it. While it's off, the app blocks ${H(DEV)} from your data. To be fully open with you: as the owner of Beyond's Google Firebase account, ${H(DEV)} could still technically reach stored data through Google's own admin tools, and commits not to do that while developer access is off.</p>
+  <p class="lbl">Joining and removal</p><p>Beyond is invite-only. ${H(DEV)} approves each new account, or invites it by email, before it can save anything online. When you ask to join, ${H(DEV)} sees your name and email. ${H(DEV)} can remove an account, either keeping what it logged or deleting it. If it's deleted, the app reads your logs only to erase them.</p>
   <p class="lbl">Usage stats</p><p>Beyond uses Google Analytics to count things like how many people open the app, which screens they use and what kind of phone they have. This doesn't include what you log.</p>
   <p class="lbl">Deleting your data</p><p>Goals and settings → Account → Delete account removes your account and everything you've logged from Beyond's servers.</p>
   <div class="btns"><button class="go" id="pn-ok">Done</button></div>`,()=>{$('pn-ok').onclick=closeSheet});
@@ -84,7 +87,7 @@ function gate(msg){
   if(!g){g=document.createElement('div');g.id='acct-gate';document.body.appendChild(g)}
   const up=gateMode==='up';
   g.innerHTML=`<div class="ag-in">
-    <h1>Beyond</h1><p class="sub">${up?'Create your account. What you log is saved online, so it\'s safe if you change phones.':'Sign in to see your workouts, food and sleep on any phone.'}</p>
+    <h1>Beyond</h1><p class="sub">${up?`Create your account. Beyond is invite-only, so ${H(DEV)} approves new accounts before they can be used. What you log is saved online, so it\'s safe if you change phones.`:'Sign in to see your workouts, food and sleep on any phone.'}</p>
     <button class="ghost wide ag-google" id="ag-google" type="button"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="#4285F4" d="M22.6 12.2c0-.8-.1-1.5-.2-2.2H12v4.2h5.9a5 5 0 0 1-2.2 3.3v2.7h3.6c2.1-1.9 3.3-4.8 3.3-8z"/><path fill="#34A853" d="M12 23c3 0 5.5-1 7.3-2.7l-3.6-2.7c-1 .7-2.2 1.1-3.7 1.1-2.9 0-5.3-1.9-6.2-4.5H2.1v2.8A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.8 14.2a6.6 6.6 0 0 1 0-4.3V7.1H2.1a11 11 0 0 0 0 9.9l3.7-2.8z"/><path fill="#EA4335" d="M12 5.4c1.6 0 3.1.6 4.2 1.7l3.2-3.2A11 11 0 0 0 2.1 7.1l3.7 2.8C6.7 7.3 9.1 5.4 12 5.4z"/></svg>Continue with Google</button>
     <p class="ag-or mute">or with email</p>
     <form id="ag-form" class="ag-form">
@@ -142,11 +145,47 @@ function saveProfile(u,isNew){
     createdAt:u.metadata&&u.metadata.creationTime?new Date(u.metadata.creationTime):TS(),lastSeen:TS()};
   db.collection('users').doc(u.uid).set(p,{merge:true}).catch(()=>{});
 }
-function startUser(u){
-  if(unsub){unsub();unsub=null}
-  if(unblk){unblk();unblk=null}
-  user=u;lsSet('beyond-guest',null);lastStats='';
+function stopListeners(){[unsub,unblk,unrem,unwait].forEach(f=>{try{f&&f()}catch(e){}});unsub=unblk=unrem=unwait=null}
+const memKey=u=>'beyond-member-'+u.uid;
+/* Invite-only: is this account allowed in? 'member' | 'waiting' | 'verify' | 'removed' | 'blocked' | 'offline'.
+   The security rules check the same thing on Google's side, so this only decides which screen to show. */
+async function accessState(u){
+  if(!online())return 'offline';
+  const em=String(u.email||'').toLowerCase();
+  const has=p=>db.doc(p).get({source:'server'}).then(s=>s.exists,()=>null);
+  const [bl,rm,ap,al]=await Promise.all([has('blocked/'+u.uid),has('removed/'+u.uid),has('approved/'+u.uid),em?has('allowed/'+em):false]);
+  if(bl===null&&rm===null&&ap===null)return 'offline';
+  if(bl)return 'blocked';if(rm)return 'removed';
+  if(ap||(al&&u.emailVerified))return 'member';
+  if(await has('users/'+u.uid))return 'member';
+  return al?'verify':'waiting';
+}
+async function startUser(u){
+  stopListeners();user=u;lsSet('beyond-guest',null);
+  if(!isAdmin()){
+    status('Checking your account…');
+    const st=await accessState(u);
+    if(user!==u)return;
+    if(st==='member'){lsSet(memKey(u),'1');lsSet('beyond-wiped-'+u.uid,null)}
+    else if(!(st==='offline'&&lsGet(memKey(u))==='1')){
+            lsSet(memKey(u),null);status('');
+      return st==='blocked'?showBlocked():showWaiting(st);
+    }
+  }
+  startSync(u);
+}
+function startSync(u){
+  lastStats='';hideGate();
   unblk=db.doc('blocked/'+u.uid).onSnapshot(b=>{if(b.exists)showBlocked()},()=>{});
+  unrem=db.doc('removed/'+u.uid).onSnapshot(async r=>{
+    if(!r.exists||user!==u)return;
+    lsSet(memKey(u),null);stopListeners();
+    if(r.data().deleteData&&lsGet('beyond-wiped-'+u.uid)!=='1'){
+      lsSet('beyond-wiped-'+u.uid,'1');try{await db.terminate();await db.clearPersistence()}catch(e){}
+      location.reload();return;
+    }
+    showWaiting('removed');
+  },()=>{});
   E=new Map();restored=false;live=null;
   const col=entries(u.uid);
   store={
@@ -174,10 +213,39 @@ function pushStats(){
   db.collection('users').doc(user.uid).set({stats:{total,byType:by,updatedAt:TS()}},{merge:true}).catch(()=>{});
 }
 function showBlocked(){
-  if(unsub){unsub();unsub=null}
+  stopListeners();E=new Map();store=null;render();
   let g=$('acct-gate');if(!g){g=document.createElement('div');g.id='acct-gate';document.body.appendChild(g)}
   g.innerHTML=`<div class="ag-in"><h1>Beyond</h1><p class="sub">This account has been blocked by ${H(DEV)}, who makes Beyond, so it can't save or load anything.</p><p class="mute">If you think this is a mistake, contact ${H(DEV)}.</p><button class="go wide" id="bk-out" type="button">Sign out</button></div>`;
   g.hidden=false;document.body.classList.add('lock');$('bk-out').onclick=signOut;
+}
+/* Waiting for approval (or removed): ask to join, email the developer, and get let in automatically once approved. */
+function showWaiting(st){
+  E=new Map();store=null;render();
+  let g=$('acct-gate');if(!g){g=document.createElement('div');g.id='acct-gate';document.body.appendChild(g)}
+  const u=user,em=u.email||'',nm=u.displayName||'',removed=st==='removed',verify=st==='verify',off=st==='offline';
+  const mail='mailto:'+encodeURIComponent(ADMIN)+'?subject='+encodeURIComponent('Beyond: please approve my account')+'&body='+encodeURIComponent(`Hi ${DEV},\n\nPlease let me into Beyond.\n\nName: ${nm||'-'}\nAccount email: ${em}\n\nThanks!`);
+  g.innerHTML=`<div class="ag-in"><h1>Beyond</h1>
+    <p class="sub">${off?'No internet connection. Connect, then tap Check again.':removed?`Your access to Beyond was removed by ${H(DEV)}, who makes Beyond.`:verify?`You're invited! Verify your email to get in.`:`Beyond is invite-only. ${H(DEV)}, who makes Beyond, needs to approve your account before you can use it.`}</p>
+    <p class="mute">Signed in as <b>${H(em)}</b></p>
+    ${off?'':verify?`<p>Open the link we sent to ${H(em)} (check spam too), then tap <b>Check again</b>.</p><button class="go wide" id="wt-verify" type="button">Send the link again</button>`
+      :`<p class="note" id="wt-msg">${removed?'You can ask to join again.':'Sending your request…'}</p>${removed?'<button class="go wide" id="wt-ask" type="button">Ask to join again</button>':''}`}
+    <button class="ghost wide" id="wt-mail" type="button">Email ${H(DEV)}</button>
+    <button class="ghost wide" id="wt-check" type="button">Check again</button>
+    <p class="mute">${verify?'':`This screen opens Beyond by itself as soon as you're approved.`}</p>
+    <button class="linkb" id="wt-out" type="button">Sign out</button></div>`;
+  g.hidden=false;document.body.classList.add('lock');
+  const say=t=>{const m=$('wt-msg');if(m)m.textContent=t};
+  const request=async()=>{
+    try{await db.doc('requests/'+u.uid).set({email:em,name:nm.slice(0,100),at:TS()});say(`Request sent. ${DEV} will see it in Beyond. To speed things up, tap "Email ${DEV}".`);logEv('join_request')}
+    catch(e){say('Could not send your request: '+errText(e))}
+  };
+  $('wt-mail').onclick=()=>{location.href=mail};
+  $('wt-out').onclick=signOut;
+  $('wt-check').onclick=async()=>{$('wt-check').disabled=true;try{await u.reload();await u.getIdToken(true)}catch(e){}startUser(auth.currentUser||u)};
+  if($('wt-verify'))$('wt-verify').onclick=async()=>{const b=$('wt-verify');b.disabled=true;try{await u.sendEmailVerification();b.textContent='Sent. Check your email.'}catch(e){b.textContent=errText(e)}};
+  if($('wt-ask'))$('wt-ask').onclick=()=>{$('wt-ask').remove();say('Sending your request…');request()};
+  if(st==='waiting')request();
+  if(!verify&&!off)unwait=db.doc('approved/'+u.uid).onSnapshot(a=>{if(a.exists&&user===u){stopListeners();startUser(u)}},()=>{});
 }
 addEventListener('online',()=>{if(user)status('')});
 addEventListener('offline',()=>{if(user)status('Offline. Changes will upload when you\'re back online.')});
@@ -208,7 +276,7 @@ C.boot=function(){
   auth.getRedirectResult().then(r=>{if(r&&r.user)logEv(r.additionalUserInfo&&r.additionalUserInfo.isNewUser?'sign_up':'login',{method:'google'})}).catch(e=>{if(!user)gate(errText(e))});
   auth.onAuthStateChanged(u=>{
     if(u){hideGate();startUser(u)}
-    else{if(unsub){unsub();unsub=null}user=null;
+    else{stopListeners();user=null;
       if(lsGet('beyond-guest')==='1')startGuest();else{E=new Map();store=null;render();gateMode='in';gate()}}
   });
 };
@@ -239,7 +307,7 @@ async function act(a,b){
   if(a==='admin')return adminHome();
 }
 async function signOut(){
-  if(unsub){unsub();unsub=null}
+  stopListeners();
   try{await auth.signOut()}catch(e){}
   try{await db.terminate();await db.clearPersistence()}catch(e){}
   location.reload();
@@ -271,9 +339,9 @@ function download(name,obj){
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();
   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);
 }
-const TYPE_NAME={workout:'workouts',meal:'food entries',water:'water entries',sleep:'sleep entries',weight:'weigh-ins',steps:'step entries',cardio:'cardio sessions',supplog:'supplement doses',supplist:'supplements',mind:'mind check-ins',vital:'health readings',routine:'routines',customex:'custom exercises',weekplan:'week plans',goals:'goals',active:'live workouts',other:'other'};
+const TYPE_NAME={workout:'workouts',meal:'food entries',water:'water entries',sleep:'sleep entries',weight:'weigh-ins',steps:'step entries',cardio:'cardio sessions',supplog:'supplement doses',supplist:'supplements',mind:'mind check-ins',vital:'health readings',routine:'routines',customex:'custom exercises',customcardio:'own cardio activities',weekplan:'week plans',goals:'goals',active:'live workouts',other:'other'};
 const typeRows=by=>Object.entries(by||{}).sort((a,b)=>b[1]-a[1]);
-const typeLine=(by,n)=>typeRows(by).filter(([t])=>!['goals','active','supplist','weekplan'].includes(t)).slice(0,n||3).map(([t,c])=>c+' '+H(TYPE_NAME[t]||t)).join(' · ');
+const typeLine=(by,n)=>typeRows(by).filter(([t])=>!['goals','active','supplist','weekplan','customex','customcardio'].includes(t)).slice(0,n||3).map(([t,c])=>c+' '+H(TYPE_NAME[t]||t)).join(' · ');
 const fmtUser=r=>({...r,createdAt:when(r.createdAt),lastSeen:when(r.lastSeen),stats:r.stats?{total:r.stats.total,byType:r.stats.byType}:null});
 async function setViewing(on){
   await db.doc('config/privacy').set({adminCanView:on,changedAt:TS()});
@@ -285,11 +353,50 @@ async function setBlocked(r,block){
   try{block?await db.doc('blocked/'+r.uid).set({at:TS(),email:r.email||''}):await db.doc('blocked/'+r.uid).delete();logEv(block?'admin_block':'admin_unblock');return true}
   catch(e){status('Could not change it: '+errText(e));return false}
 }
+let adm={requests:[],invites:[]};
 async function adminLoad(){
-  const [us,bl]=await Promise.all([db.collection('users').get({source:'server'}),db.collection('blocked').get({source:'server'})]);
-  const blocked=new Set(bl.docs.map(d=>d.id));
-  return us.docs.map(d=>({uid:d.id,...d.data(),blocked:blocked.has(d.id)})).sort((a,b)=>((b.lastSeen&&b.lastSeen.seconds)||0)-((a.lastSeen&&a.lastSeen.seconds)||0));
+  const g=c=>db.collection(c).get({source:'server'});
+  const [us,bl,rm,rq,al]=await Promise.all([g('users'),g('blocked'),g('removed'),g('requests'),g('allowed')]);
+  const blocked=new Set(bl.docs.map(d=>d.id)),removed=new Set(rm.docs.map(d=>d.id));
+  adm.requests=rq.docs.map(d=>({uid:d.id,...d.data()})).sort((a,b)=>((a.at&&a.at.seconds)||0)-((b.at&&b.at.seconds)||0));
+  adm.invites=al.docs.map(d=>({email:d.id,...d.data()})).sort((a,b)=>a.email.localeCompare(b.email));
+  return us.docs.map(d=>({uid:d.id,...d.data(),blocked:blocked.has(d.id),removed:removed.has(d.id)})).sort((a,b)=>((b.lastSeen&&b.lastSeen.seconds)||0)-((a.lastSeen&&a.lastSeen.seconds)||0));
 }
+async function approve(r){
+  const b=db.batch();b.set(db.doc('approved/'+r.uid),{at:TS(),email:r.email||''});b.delete(db.doc('requests/'+r.uid));b.delete(db.doc('removed/'+r.uid));
+  await b.commit();logEv('admin_approve');
+}
+async function removeUser(r,del){
+  await db.doc('removed/'+r.uid).set({at:TS(),email:r.email||'',deleteData:del});
+  const b=db.batch();b.delete(db.doc('approved/'+r.uid));b.delete(db.doc('requests/'+r.uid));
+  if(r.email)b.delete(db.doc('allowed/'+String(r.email).toLowerCase()));
+  await b.commit();
+  if(del){
+    const s=await entries(r.uid).get({source:'server'});
+    for(let i=0;i<s.docs.length;i+=400){const bb=db.batch();s.docs.slice(i,i+400).forEach(d=>bb.delete(d.ref));await bb.commit()}
+    await db.doc('users/'+r.uid).delete();
+  }
+  logEv('admin_remove',{deleted:del});
+}
+function removeSheet(r){
+  const who=H(r.name||r.email||'this user');
+  sheet(`<h2>Remove ${who} from Beyond?</h2>
+    <p>They'll be signed out of Beyond's data straight away and see a "your access was removed" screen. They can ask to join again, and you decide.</p>
+    <div class="btns" style="flex-direction:column"><button class="ghost wide" id="rm-keep">Remove access, keep their data</button><button class="go wide" id="rm-del" style="background:var(--bad)">Remove and delete everything they logged</button><button class="ghost wide" id="rm-no">Cancel</button></div>
+    <p class="note">Deleting can't be undone.</p>`,()=>{
+    $('rm-no').onclick=()=>adminUser(r);
+    const go=async del=>{
+      ['rm-keep','rm-del','rm-no'].forEach(i=>$(i).disabled=true);$(del?'rm-del':'rm-keep').textContent='Removing…';
+      try{await removeUser(r,del);
+        sheet(`<h2>${who} removed</h2><p>${del?'Their access is gone and everything they logged has been deleted.':'Their access is gone. Their data is kept, so you can let them back in later.'}</p>
+          <p class="lbl">To delete their sign-in too (optional)</p><p>Beyond can't delete sign-in accounts itself. On a laptop: <b>console.firebase.google.com</b> → Beyond → <b>Authentication</b> → <b>Users</b> → find <b>${H(r.email||r.uid)}</b> → <b>⋮</b> → <b>Delete account</b>. Their access is already removed either way.</p>
+          <div class="btns"><button class="go" id="rm-done">Back to Admin</button></div>`,()=>{$('rm-done').onclick=adminHome});
+      }catch(e){status('Could not remove them: '+errText(e));adminUser(r)}
+    };
+    $('rm-keep').onclick=()=>go(false);$('rm-del').onclick=()=>go(true);
+  });
+}
+const validEmail=e=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 async function adminHome(){
   if(!isAdmin())return;
   const on=privacy.adminCanView;
@@ -312,8 +419,33 @@ async function adminHome(){
       const wk=Date.now()/1000-7*86400,active=rows.filter(r=>r.lastSeen&&r.lastSeen.seconds>wk).length,nb=rows.filter(r=>r.blocked).length;
       $('ad-body').innerHTML=`<div class="stats"><div class="card"><p class="mute">Users</p><h2>${rows.length}</h2></div><div class="card"><p class="mute">Active this week</p><h2>${active}</h2></div>${nb?`<div class="card"><p class="mute">Blocked</p><h2>${nb}</h2></div>`:''}</div>
         <div class="btns"><button class="ghost" id="ad-list">Download user list</button>${on?'<button class="go" id="ad-all">Download everyone\'s data</button>':''}</div>
-        <p class="lbl">Users</p>${rows.map(r=>`<div class="card row"><div><b>${H(r.name||r.email||r.uid)}</b>${r.blocked?' <span class="danger">Blocked</span>':''}${r.uid===user.uid?' <span class="mute">(you)</span>':''}<br><span class="mute">${H(r.email||'')}</span><br><span class="note">Joined ${when(r.createdAt)} · Last used ${when(r.lastSeen)}</span><br><span class="note">${r.stats&&r.stats.total?`${r.stats.total} things logged${typeLine(r.stats.byType)?': '+typeLine(r.stats.byType):''}`:'Nothing logged yet'}</span></div><button class="ghost" data-uid="${H(r.uid)}">Open</button></div>`).join('')||'<p class="mute">No users yet.</p>'}`;
-      $('ad-body').onclick=e=>{const b=e.target.closest('[data-uid]');if(b)adminUser(rows.find(r=>r.uid===b.dataset.uid))};
+        <p class="lbl">Join requests${adm.requests.length?' ('+adm.requests.length+')':''}</p>
+        ${adm.requests.map(q=>`<div class="card row"><div><b>${H(q.name||q.email||q.uid)}</b><br><span class="mute">${H(q.email||'')}</span><br><span class="note">Asked ${when(q.at)}</span></div><div class="btns"><button class="go" data-ok="${H(q.uid)}">Approve</button><button class="ghost" data-no="${H(q.uid)}">Deny</button></div></div>`).join('')||'<p class="mute">No one is waiting.</p>'}
+        <p class="lbl">Invite by email</p>
+        <div class="card"><p class="mute">People with these emails get in without waiting (they must use this exact email, and verify it if they sign up with a password).</p>
+        <form id="ad-inv" class="ag-form"><input id="ad-inv-em" type="email" inputmode="email" autocomplete="off" placeholder="friend@gmail.com"><button class="go">Invite</button></form>
+        ${adm.invites.map(v=>`<div class="row"><div>${H(v.email)}${rows.some(r=>String(r.email||'').toLowerCase()===v.email)?' <span class="mute">(joined)</span>':''}</div><button class="linkb danger" data-uninv="${H(v.email)}">Remove</button></div>`).join('')}</div>
+        <p class="lbl">Users</p>${rows.map(r=>`<div class="card row"><div><b>${H(r.name||r.email||r.uid)}</b>${r.blocked?' <span class="danger">Blocked</span>':''}${r.removed?' <span class="danger">Removed</span>':''}${r.uid===user.uid?' <span class="mute">(you)</span>':''}<br><span class="mute">${H(r.email||'')}</span><br><span class="note">Joined ${when(r.createdAt)} · Last used ${when(r.lastSeen)}</span><br><span class="note">${r.stats&&r.stats.total?`${r.stats.total} things logged${typeLine(r.stats.byType)?': '+typeLine(r.stats.byType):''}`:'Nothing logged yet'}</span></div><button class="ghost" data-uid="${H(r.uid)}">Open</button></div>`).join('')||'<p class="mute">No users yet.</p>'}`;
+      $('ad-body').onclick=async e=>{
+        const b=e.target.closest('[data-uid],[data-ok],[data-no],[data-uninv]');if(!b)return;
+        if(b.dataset.uid)return adminUser(rows.find(r=>r.uid===b.dataset.uid));
+        b.disabled=true;
+        try{
+          if(b.dataset.ok){await approve(adm.requests.find(q=>q.uid===b.dataset.ok));status('Approved. They can use Beyond now.')}
+          else if(b.dataset.no){const q=adm.requests.find(x=>x.uid===b.dataset.no);if(!await ask(`Deny ${q.name||q.email}? Their request is cleared. They stay unable to use Beyond and can ask again.`,'Deny'))return adminHome();await db.doc('requests/'+q.uid).delete();logEv('admin_deny')}
+          else if(b.dataset.uninv){const em=b.dataset.uninv;if(!await ask(`Remove the invite for ${em}? If they've already joined, they keep their account. To take that away, open them under Users and tap Remove.`,'Remove invite'))return adminHome();await db.doc('allowed/'+em).delete()}
+        }catch(err){status('Could not do that: '+errText(err))}
+        adminHome();
+      };
+      $('ad-inv').onsubmit=async e=>{
+        e.preventDefault();const em=$('ad-inv-em').value.trim().toLowerCase();
+        if(!validEmail(em)){status('That email address doesn\'t look right.');return}
+        try{await db.doc('allowed/'+em).set({at:TS()});
+          const q=adm.requests.find(x=>String(x.email||'').toLowerCase()===em);if(q)await approve(q);
+          logEv('admin_invite');status(`Invited ${em}. Tell them to open Beyond and sign in with that email.`)}
+        catch(err){status('Could not invite: '+errText(err))}
+        adminHome();
+      };
       $('ad-list').onclick=()=>download('beyond-users-'+today()+'.json',{exported:new Date().toISOString(),users:rows.map(fmtUser)});
       if($('ad-all'))$('ad-all').onclick=async()=>{
         $('ad-all').disabled=true;$('ad-all').textContent='Collecting…';
@@ -329,11 +461,13 @@ async function adminUser(r){
   if(!r)return;
   const on=privacy.adminCanView,me=r.uid===user.uid;
   sheet(`<h2>${H(r.name||r.email)}</h2><p class="mute">${H(r.email||'')} · joined ${when(r.createdAt)} · last used ${when(r.lastSeen)}${r.provider?' · signs in with '+H(r.provider==='google.com'?'Google':'email'):''}</p>
-    ${r.blocked?'<p class="danger"><b>Blocked.</b> This person can\'t save or load anything.</p>':''}
+    ${r.blocked?'<p class="danger"><b>Blocked.</b> This person can\'t save or load anything.</p>':''}${r.removed?'<p class="danger"><b>Removed.</b> This person can\'t use Beyond. Their data is kept.</p>':''}
     <div class="card"><p><b>${(r.stats&&r.stats.total)||0}</b> things logged</p>${typeRows(r.stats&&r.stats.byType).map(([t,n])=>`<div class="row"><span>${H(TYPE_NAME[t]||t)}</span><b>${n}</b></div>`).join('')}</div>
     <div id="au-body">${on?'<p class="mute">Loading…</p>':'<p class="note">Turn on developer access to open what they\'ve logged.</p>'}</div>
-    <div class="btns">${me?'':`<button class="${r.blocked?'go':'ghost'}" id="au-block">${r.blocked?'Unblock':'Block this user'}</button>`}<button class="ghost" id="au-back">Back</button></div>`,async()=>{
+    <div class="btns">${me?'':`<button class="${r.blocked?'go':'ghost'}" id="au-block">${r.blocked?'Unblock':'Block this user'}</button>${r.removed?'<button class="go" id="au-back-in">Let back in</button>':'<button class="ghost" id="au-remove" style="color:var(--bad)">Remove from Beyond</button>'}`}<button class="ghost" id="au-back">Back</button></div>`,async()=>{
     $('au-back').onclick=adminHome;
+    if($('au-remove'))$('au-remove').onclick=()=>removeSheet(r);
+    if($('au-back-in'))$('au-back-in').onclick=async()=>{if(!await ask(`Let ${r.name||r.email} back into Beyond?`,'Let back in'))return adminUser(r);try{await approve(r);r.removed=false;status('They can use Beyond again.')}catch(e){status('Could not do that: '+errText(e))}adminUser(r)};
     if($('au-block'))$('au-block').onclick=async()=>{if(await setBlocked(r,!r.blocked)){r.blocked=!r.blocked}adminUser(r)};
     if(!on)return;
     try{
