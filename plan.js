@@ -150,7 +150,7 @@ function drawPlanPick(){
   const q=($('pp-q')?.value||'').trim().toLowerCase(),mine=E.get('customex')?.list||[],mineN=new Set(mine.map(x=>x.n)),inDay=new Set(pd[pdi].ex.map(x=>x.n));
   $('pp-f').innerHTML=['All',...(mine.length?['Mine']:[]),...GROUPS].map(g=>`<button type="button" class="chip ${g===ppf?'on':''}" data-act="plan-pf" data-v="${g}">${g}</button>`).join('');
   const L=allEx().filter(x=>(ppf==='All'||(ppf==='Mine'?mineN.has(x.n):x.m===ppf))&&x.n.toLowerCase().includes(q));
-  $('pp-list').innerHTML=L.map(x=>`<button type="button" class="pki ${ppk.has(x.n)?'on':''}" data-act="plan-pk" data-n="${esc(x.n)}"><span><b>${esc(x.n)}</b><small>${esc(x.m)} · ${esc(x.e)}${inDay.has(x.n)?' · already in this day':''}</small></span><i>${IC.check}</i></button>`).join('')||'<p class="mute">No exercises match. You can create your own on the Train tab.</p>';
+  $('pp-list').innerHTML=L.map(x=>`<button type="button" class="pki ${ppk.has(x.n)?'on':''}" data-act="plan-pk" data-n="${esc(x.n)}">${exThumb(x.n)}<span style="flex:1"><b>${esc(x.n)}</b><small>${esc(x.m)} · ${esc(x.e)}${inDay.has(x.n)?' · already in this day':''}</small></span><i>${IC.check}</i></button>`).join('')||'<p class="mute">No exercises match. You can create your own on the Train tab.</p>';
   const b=$('pp-add');b.disabled=!ppk.size;b.textContent=ppk.size?`Add ${ppk.size} exercise${ppk.size>1?'s':''}`:'Add exercises'}
 /* start today's planned workout, with target reps filled in */
 function startPlanned(){const p=planFor(monOf(today()))?.[(new Date().getDay()+6)%7];if(!p||p.k!=='gym')return;

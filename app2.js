@@ -22,7 +22,7 @@ function renderLive(){
 }
 function exBlock(i){
   const x=live.ex[i],prev=prevSets(x.n),best=bestE1(x.n,live.start);
-  return `<div class="exb" id="ex-${i}"><div class="exh"><div><h3>${esc(x.n)}</h3><small>${esc(muscleOf(x.n))}${best?` · best est. 1RM ${r1(best)} kg`:''}</small></div><button class="x" data-act="ex-menu" data-ei="${i}" aria-label="Options for ${esc(x.n)}">${IC.dots}</button></div>
+  return `<div class="exb" id="ex-${i}"><div class="exh"><div class="exhl">${exThumb(x.n,'sm')}<div><h3>${esc(x.n)}</h3><small>${esc(muscleOf(x.n))}${best?` · best est. 1RM ${r1(best)} kg`:''}</small></div></div><button class="x" data-act="ex-menu" data-ei="${i}" aria-label="Options for ${esc(x.n)}">${IC.dots}</button></div>
   <input class="exnote" data-ei="${i}" data-f="note" placeholder="Add a note" value="${esc(x.note||'')}" aria-label="Note for ${esc(x.n)}" autocomplete="off">
   <div class="srow sh"><span>Set</span><span>Previous</span><span>kg</span><span>Reps</span><span></span></div>
   ${x.sets.map((s,j)=>{const p=prev[j],q=x.sets[j-1];const pw=p?(num(p.w)||''):(q?q.w:''),pr=p?num(p.r):(q?q.r:'');
@@ -65,7 +65,7 @@ function drawPick(){
   $('pk-f').innerHTML=['All',...(mine.length?['Mine']:[]),...GROUPS].map(g=>`<button class="chip ${g===pickF?'on':''}" data-act="pick-f" data-v="${g}">${g}</button>`).join('');
   const mineN=new Set(mine.map(x=>x.n));const L=allEx().filter(x=>(pickF==='All'||(pickF==='Mine'?mineN.has(x.n):x.m===pickF))&&x.n.toLowerCase().includes(q));
   const used=new Set(live?live.ex.map(x=>x.n):[]);
-  $('pk-list').innerHTML=(raw?'':`<button class="pki new" data-act="ex-new" data-from="pick">${IC.plus} Create your own exercise</button>`)+L.map(x=>`<button class="pki ${picked.has(x.n)?'on':''}" data-act="pick" data-n="${esc(x.n)}"><span><b>${esc(x.n)}</b><small>${esc(x.m)} · ${esc(x.e)}${mineN.has(x.n)?' · yours':''}${used.has(x.n)?' · in this workout':''}</small></span><i>${IC.check}</i></button>`).join('')
+  $('pk-list').innerHTML=(raw?'':`<button class="pki new" data-act="ex-new" data-from="pick">${IC.plus} Create your own exercise</button>`)+L.map(x=>`<button class="pki ${picked.has(x.n)?'on':''}" data-act="pick" data-n="${esc(x.n)}">${exThumb(x.n)}<span style="flex:1"><b>${esc(x.n)}</b><small>${esc(x.m)} · ${esc(x.e)}${mineN.has(x.n)?' · yours':''}${used.has(x.n)?' · in this workout':''}</small></span><i>${IC.check}</i></button>`).join('')
     +(raw&&!allEx().some(x=>x.n.toLowerCase()===q)?`<button class="pki new" data-act="pick-new">${IC.plus} Create “${esc(raw)}”</button>`:'')
     +(!L.length&&!raw?'<p class="mute">No exercises in this group.</p>':'');
   pickBtn();
@@ -154,7 +154,8 @@ document.addEventListener('click',e=>{
     case 'cc-del':{const c=myCardio(),x=c[+b.dataset.i];if(x)ask('Delete “'+x+'” from your cardio list? Past sessions keep it.','Delete').then(ok=>ok&&store?.put('customcardio',{type:'customcardio',list:c.filter((_,k)=>k!==+b.dataset.i)}));break}
     case 'ex-new':newExercise('',b.dataset.from==='pick');break;
     case 'nx-back':pickExercises('');break;
-    case 'cx-del':{const c=E.get('customex')?.list||[],x=c[+b.dataset.i];if(x)ask('Delete “'+x.n+'” from your exercises? Past workouts keep it.','Delete').then(ok=>ok&&store?.put('customex',{type:'customex',list:c.filter((_,k)=>k!==+b.dataset.i)}));break}
+    case 'cx-del':{const c=E.get('customex')?.list||[],x=c[+b.dataset.i];if(x)ask('Delete “'+x.n+'” from your exercises? Past workouts keep it.','Delete').then(ok=>{if(!ok)return;store?.put('customex',{type:'customex',list:c.filter((_,k)=>k!==+b.dataset.i)});if(exPhoto(x.n))setExPhoto(x.n,'')});break}
+    case 'cx-photo':{const x=(E.get('customex')?.list||[])[+b.dataset.i];if(x)exPhotoSheet(x.n);break}
     case 'water':setWater(b.dataset.d,water(b.dataset.d)+ +b.dataset.v);break;
     case 'fd':{const d=parse(foodDate);d.setDate(d.getDate()+ +b.dataset.v);const s=fmt(d);if(s<=today()){foodDate=s;render()}break}
     case 'sample':loadSample();break;
