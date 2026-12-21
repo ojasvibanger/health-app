@@ -16,8 +16,8 @@ window.BEYOND_FIREBASE = {
      Leave empty to switch App Check off in the app. */
   appCheckSiteKey: "6LdpZEwuAAAAANeRKiEOKNagtsotV1cilzviKg4i"
 };
-/* Loads the App Check part of Firebase only when a site key is set. */
-if (window.BEYOND_FIREBASE.appCheckSiteKey) document.write('<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-check-compat.js"><\/script>');
+/* Firebase itself is loaded by the small loader at the bottom of index.html, after the app
+   has drawn its first screen, so Beyond opens straight away. */
 
 /* The account that gets the Admin screen. Must match ADMIN_EMAIL in firestore.rules. */
 window.BEYOND_ADMIN_EMAIL = "ojasvibanger13@gmail.com";
