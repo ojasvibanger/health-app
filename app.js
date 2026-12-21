@@ -57,7 +57,7 @@ const QL=['','Bad','Poor','Okay','Good','Great'];
 
 /* ================= state ================= */
 let E=new Map(),store=null,live=null,restored=false,view='home',foodDate=today(),pxSel=null,pending=false;
-let goals={kcal:2200,protein:110,carbs:250,fat:70,water:2500,sleep:8,mins:45,rest:90,steps:8000,burn:500,km:5,height:0,theme:'light'};
+let goals={kcal:2200,protein:110,carbs:250,fat:70,water:2500,sleep:8,tmode:'sessions',tsess:4,trest:3,rest:90,steps:8000,burn:500,km:5,height:0,theme:'light'};
 
 const all=t=>[...E.values()].filter(e=>e.type===t);
 const strength=()=>all('workout').filter(e=>Array.isArray(e.exercises));
@@ -96,14 +96,6 @@ const wkey=e=>e.date+'|'+String(e.start||Date.parse(e.t)||0).padStart(15,'0');
 const e1=s=>(s.t==='W'||!num(s.r)||!num(s.w))?0:(num(s.r)===1?num(s.w):num(s.w)*(1+num(s.r)/30));
 const setLabel=(sets,i)=>{const t=sets[i].t||'N';if(t!=='N')return t;let c=0;for(let k=0;k<=i;k++)if((sets[k].t||'N')==='N')c++;return c};
 const volOf=sets=>sets.reduce((a,s)=>a+(s.t==='W'?0:num(s.w)*num(s.r)),0);
-/* time-based sets: seconds, typed as 45 or 1:30 */
-const parseSec=v=>{v=String(v??'').trim();if(!v)return 0;if(v.includes(':')){const [m,s]=v.split(':');return Math.round(num(m)*60+num(s))}return Math.round(num(v))};
-const secTxt=s=>{s=Math.round(num(s));return s>=60?Math.floor(s/60)+':'+pad(s%60)+' min':s+' s'};
-const setTxt=s=>(num(s.w)?r1(num(s.w))+' kg × ':'')+(num(s.sec)?secTxt(s.sec):num(s.r)+' reps');
-/* how an exercise is logged: mode 'reps' or 'time', load 'w' (weight) or 'bw' (just body weight). Last time you did it wins. */
-function exDefaults(n){const w=strength().filter(w=>w.exercises.some(x=>x.n===n&&x.mode)).sort((a,b)=>(b.start||0)-(a.start||0))[0];if(w){const x=w.exercises.find(x=>x.n===n);return {mode:x.mode||'reps',load:x.load||'w'}}
-  const e=allEx().find(x=>x.n===n);return {mode:/plank|hold|hang|wall sit|l-sit/i.test(n)?'time':'reps',load:e&&e.e==='Bodyweight'?'bw':'w'}}
-const newEx=(n,sets,mode,load)=>{const d=exDefaults(n);return {n,note:'',mode:mode||d.mode,load:load||d.load,sets:Array.from({length:sets||3},()=>({w:'',r:'',sec:'',t:'N',d:false}))}};
 function prevSets(n){const before=live?live.start:Infinity;const w=strength().filter(w=>(w.start||0)<before&&w.exercises.some(x=>x.n===n)).sort((a,b)=>(b.start||0)-(a.start||0))[0];return w?w.exercises.find(x=>x.n===n).sets:[]}
 function bestE1(n,before=Infinity){let b=0;strength().forEach(w=>{if((w.start||0)<before)w.exercises.forEach(x=>{if(x.n===n)x.sets.forEach(s=>b=Math.max(b,e1(s)))})});return b}
 function exHistory(n){return strength().filter(w=>w.exercises.some(x=>x.n===n)).sort((a,b)=>(a.start||0)-(b.start||0)).map(w=>{const x=w.exercises.find(x=>x.n===n);const work=x.sets.filter(s=>s.t!=='W');return {date:w.date,best:Math.max(0,...work.map(e1)),reps:Math.max(0,...work.map(s=>num(s.r))),top:work.reduce((a,s)=>num(s.w)>num(a.w)?s:a,work[0]||{w:0,r:0}),sets:work.length}})}
@@ -307,7 +299,8 @@ progress(){
   all('meal').forEach(e=>{prB[e.date]=(prB[e.date]||0)+num(e.protein);if(d7.includes(e.date)){mac.p+=num(e.protein)*4;mac.c+=num(e.carbs)*4;mac.f+=num(e.fat)*9}});
   const tm=sumMeals(t0),hits=f=>d7.filter(f).length,wk7=(l,n,c)=>({l,v:n,g:7,c,val:n+'/7',of:'days'});
   const todayG=[{l:'Session',v:rtB[t0]||0,g:10,c:'var(--train)',val:rtB[t0]?r1(rtB[t0])+'/10':'–',of:'your rating'},{l:'Calories',v:tm.kcal,g:goals.kcal,c:'var(--food)',val:kfmt(tm.kcal),of:`of ${kfmt(goals.kcal)}`},{l:'Sleep',v:slB[t0]||0,g:goals.sleep,c:'var(--sleep)',val:slB[t0]?r1(slB[t0]):'–',of:`of ${goals.sleep} h`},{l:'Water',v:water(t0),g:goals.water,c:'var(--water)',val:lit(water(t0)),of:`of ${lit(goals.water)}`},{l:'Protein',v:tm.protein,g:goals.protein,c:'#2bb673',val:Math.round(tm.protein)+' g',of:`of ${goals.protein} g`}];
-  const weekG=[wk7('Rated',hits(d=>rtB[d]>0),'var(--train)'),wk7('Calories',hits(d=>kcB[d]&&Math.abs(kcB[d]-goals.kcal)<=goals.kcal*.1),'var(--food)'),wk7('Sleep',hits(d=>(slB[d]||0)>=goals.sleep),'var(--sleep)'),wk7('Water',hits(d=>water(d)>=goals.water),'var(--water)'),wk7('Protein',hits(d=>(prB[d]||0)>=goals.protein),'#2bb673')];
+  const tg=tGoal(),tdn=trainDone(d7),tgI=tg.rest?{l:'Training days',v:tdn,g:Math.max(1,tg.target),c:'var(--train)',val:tdn+'/'+tg.target,of:`${tg.n} rest day${tg.n===1?'':'s'} a week`}:{l:'Workouts',v:tdn,g:tg.n,c:'var(--train)',val:tdn+'/'+tg.n,of:'workouts'};
+  const weekG=[tgI,wk7('Rated',hits(d=>rtB[d]>0),'var(--train)'),wk7('Calories',hits(d=>kcB[d]&&Math.abs(kcB[d]-goals.kcal)<=goals.kcal*.1),'var(--food)'),wk7('Sleep',hits(d=>(slB[d]||0)>=goals.sleep),'var(--sleep)'),wk7('Water',hits(d=>water(d)>=goals.water),'var(--water)'),wk7('Protein',hits(d=>(prB[d]||0)>=goals.protein),'#2bb673')];
   const types={};if(true){W.filter(w=>w.date>=cut).forEach(()=>types.Gym=(types.Gym||0)+1);C.filter(c=>c.date>=cut).forEach(c=>{const k=c.kind||'Cardio';types[k]=(types[k]||0)+1})}
   const ms30=muscleSets(W.filter(w=>w.date>=cut)),msTot=Object.values(ms30).reduce((a,b)=>a+b,0);
   return `<div class="top"><h1>Progress</h1>${segStyle()}</div>
@@ -316,7 +309,7 @@ progress(){
   ${planProgress()}
   <h2 class="sec">Goals</h2>
   <div class="card"><div class="row"><h2>Today</h2><button class="ghost" data-act="goals">Edit goals</button></div>${goalSet(todayG,true)}</div>
-  <div class="card"><h2>Goals hit, last 7 days</h2><p class="mute">Days you reached each goal (calories count when within 10%; Rated is days you rated a workout)</p>${goalSet(weekG,true)}</div>
+  <div class="card"><h2>Goals hit, last 7 days</h2><p class="mute">Your training goal, then days you reached each goal (calories count when within 10%; Rated is days you rated a workout)</p>${goalSet(weekG,true)}</div>
   <div class="card"><h2>Macro split, last 7 days</h2><p class="mute">Share of your calories from protein, carbs and fat</p>${split([['Protein',mac.p,'var(--train)'],['Carbs',mac.c,'var(--food)'],['Fat',mac.f,'var(--sleep)']],'kcal',kfmt(mac.p+mac.c+mac.f)+'<small>kcal</small>')}</div>
   <h2 class="sec">Training</h2>
   <div class="card"><h2>Training calendar</h2><p class="mute">Last 16 weeks · bright = gym, faint = cardio</p><div class="heat">${cells}</div></div>
@@ -456,14 +449,17 @@ function openGoals(sec){
   <p class="lbl full">Water to drink each day</p>
   <label class="full">Water (litres)<input id="g-water" type="number" min="0.1" max="10" step="0.1" inputmode="decimal" value="${r1(num(goals.water)/1000)}"></label>
   <div class="chips full">${[2,2.5,3,3.5,4].map(v=>`<button type="button" class="chip" data-act="wpreset" data-v="${v}">${v} L</button>`).join('')}</div>
-  ${diet?'':`<p class="lbl full">Sleep, activity and body</p>${O.map(fld).join('')}`}
+  ${diet?'':`<p class="lbl full">Training goal</p><div class="full"><p class="note">Set it by</p>${segC('tmode',[['sessions','Workouts a week'],['rest','Rest days a week']],tGoal().rest?'rest':'sessions')}</div><label class="full"><span id="g-tl">${tGoal().rest?'Rest days a week':'Workouts a week'}</span><input id="g-tnum" type="number" min="0" max="14" step="1" inputmode="numeric" value="${tGoal().n}"></label><p class="full note" id="g-tn"></p>
+  <p class="lbl full">Sleep, activity and body</p>${O.map(fld).join('')}`}
   ${diet?'':`<p class="lbl full">Look</p><div class="full"><p class="note">Theme</p>${segC('theme',[['light','Light'],['dark','Dark'],['auto','Match iPhone']],['light','dark','auto'].includes(goals.theme)?goals.theme:'light')}</div>${bgSettingsHTML()}<div class="full"><p class="note">Goals, rings and breakdowns (muscles, macros, sleep quality…)</p>${segStyle()}</div><div class="full"><p class="note">Day-by-day charts (calories, volume, hours slept, weight…)</p>${segC('tstyle',[['auto','Mixed'],['bar','Bars'],['line','Lines']],TS())}</div><p class="full note">Chart choices are saved straight away.</p>`}
   <button class="go full">Save goals</button></form>
   ${diet?'':'<div id="acct-box"></div>'}
   ${hasSample&&!diet?'<div class="btns"><button class="ghost" data-act="clear-sample">Remove sample data</button></div>':''}`,()=>{
     const split=()=>{const p=num($('g-protein').value)*4,c=num($('g-carbs').value)*4,f=num($('g-fat').value)*9,t=p+c+f;$('g-split').textContent=t?`Your macros add up to ${Math.round(t).toLocaleString('en-IN')} kcal (protein ${Math.round(p/t*100)}%, carbs ${Math.round(c/t*100)}%, fat ${Math.round(f/t*100)}%).`:''};
-    ['g-protein','g-carbs','g-fat'].forEach(i=>$(i).addEventListener('input',split));split();if(!diet){bgSettingsMount();window.BeyondCloud?.mountSettings?.($('acct-box'))}
-    $('f-goals').onsubmit=e=>{e.preventDefault();const v={type:'goals'};[...D,...(diet?[]:O)].forEach(([k])=>v[k]=num($('g-'+k).value)||goals[k]);v.water=Math.round(num($('g-water').value)*1000)||goals.water;goals={...goals,...v};store?.put('goals',{...goals,...v});closeSheet()}});
+    ['g-protein','g-carbs','g-fat'].forEach(i=>$(i).addEventListener('input',split));split();if(!diet){
+      const tn=()=>{const r=goals.tmode==='rest',v=Math.round(num($('g-tnum').value));$('g-tl').textContent=r?'Rest days a week':'Workouts a week';$('g-tnum').max=r?7:14;$('g-tn').textContent=r?`Train on ${Math.max(0,7-v)} day${7-v===1?'':'s'} a week and rest on ${v}.`:`Do ${v} workout${v===1?'':'s'} a week (gym or cardio).`};
+      $('g-tnum').addEventListener('input',tn);document.querySelectorAll('[data-k="tmode"]').forEach(b=>b.addEventListener('click',()=>setTimeout(()=>{$('g-tnum').value=tGoal().n;tn()})));tn();bgSettingsMount();window.BeyondCloud?.mountSettings?.($('acct-box'))}
+    $('f-goals').onsubmit=e=>{e.preventDefault();const v={type:'goals'};[...D,...(diet?[]:O)].forEach(([k])=>v[k]=num($('g-'+k).value)||goals[k]);v.water=Math.round(num($('g-water').value)*1000)||goals.water;if(!diet){const n=Math.round(num($('g-tnum').value));if(goals.tmode==='rest')v.trest=Math.min(7,Math.max(0,n));else v.tsess=Math.min(14,Math.max(1,n||1))}goals={...goals,...v};store?.put('goals',{...goals,...v});closeSheet()}});
 }
 function waterCustom(d){
   if(!store)return;
