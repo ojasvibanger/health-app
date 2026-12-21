@@ -33,3 +33,17 @@ document.addEventListener('submit',e=>{if(e.target.id!=='rc-f')return;e.preventD
   const id=e.target.dataset.id,n=$('rc-n').value.trim().replace(/\s+/g,' ');if(!n)return;
   if(rateCats().some(k=>k.toLowerCase()===n.toLowerCase())){toast?.(n+' is already there');return}
   store?.put('ratecats',{type:'ratecats',list:[...myRateCats(),n]});rateRedraw(id)});
+
+/* ---- shared workout helpers (used by app.js, app2.js and health.js at run time) ---- */
+/* time-based sets: seconds, typed as 45 or 1:30 */
+const parseSec=v=>{v=String(v??'').trim();if(!v)return 0;if(v.includes(':')){const [m,s]=v.split(':');return Math.round(num(m)*60+num(s))}return Math.round(num(v))};
+const secTxt=s=>{s=Math.round(num(s));return s>=60?Math.floor(s/60)+':'+pad(s%60)+' min':s+' s'};
+const setTxt=s=>(num(s.w)?r1(num(s.w))+' kg × ':'')+(num(s.sec)?secTxt(s.sec):num(s.r)+' reps');
+/* how an exercise is logged: mode 'reps' or 'time', load 'w' (weight) or 'bw' (just body weight). Last time you did it wins. */
+function exDefaults(n){const w=strength().filter(w=>w.exercises.some(x=>x.n===n&&x.mode)).sort((a,b)=>(b.start||0)-(a.start||0))[0];if(w){const x=w.exercises.find(x=>x.n===n);return {mode:x.mode||'reps',load:x.load||'w'}}
+  const e=allEx().find(x=>x.n===n);return {mode:/plank|hold|hang|wall sit|l-sit/i.test(n)?'time':'reps',load:e&&e.e==='Bodyweight'?'bw':'w'}}
+const newEx=(n,sets,mode,load)=>{const d=exDefaults(n);return {n,note:'',mode:mode||d.mode,load:load||d.load,sets:Array.from({length:sets||3},()=>({w:'',r:'',sec:'',t:'N',d:false}))}};
+/* training goal: either workouts a week (tmode 'sessions', tsess) or rest days a week (tmode 'rest', trest) */
+const tGoal=()=>{const rest=goals.tmode==='rest',n=rest?Math.min(7,Math.max(0,Math.round(num(goals.trest)))):Math.min(14,Math.max(1,Math.round(num(goals.tsess)||4)));return {rest,n,target:rest?7-n:n}};
+/* how much training happened on a set of days: workouts in 'sessions' mode, days trained in 'rest' mode */
+const trainDone=ds=>{const S=new Set(ds);if(tGoal().rest){const t=trained();return ds.filter(d=>t[d]).length}return [...strength(),...cardio()].filter(e=>S.has(e.date)).length};
