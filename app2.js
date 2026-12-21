@@ -3,7 +3,7 @@
 function startWorkout(name,ex){
   if(!store)return;
   const go=()=>{const h=new Date().getHours();
-    live={id:uid(),name:name||(h<12?'Morning':h<17?'Afternoon':'Evening')+' workout',start:Date.now(),ex:(ex||[]).map(x=>newEx(x.n,x.sets,x.mode,x.load))};
+    live={id:uid(),name:name||(h<12?'Morning':h<17?'Afternoon':'Evening')+' workout',start:Date.now(),ex:ssFix((ex||[]).map(x=>({...newEx(x.n,x.sets,x.mode,x.load),ss:x.ss||''})))};
     closeSheet();openLive();saveLive();if(!live.ex.length)pickExercises()};
   if(live)ask('You have a workout in progress. Discard it and start a new one?','Discard and start new').then(ok=>ok&&go());else go();
 }
@@ -22,7 +22,8 @@ function renderLive(){
 }
 function exBlock(i){
   const x=live.ex[i],prev=prevSets(x.n),best=bestE1(x.n,live.start),tm=x.mode==='time',bw=x.load==='bw';
-  return `<div class="exb" id="ex-${i}"><div class="exh"><div class="exhl">${exThumb(x.n,'sm')}<div><h3>${esc(x.n)}</h3><small>${esc(muscleOf(x.n))}${best?` · best est. 1RM ${r1(best)} kg`:''}</small></div></div><button class="x" data-act="ex-menu" data-ei="${i}" aria-label="Options for ${esc(x.n)}">${IC.dots}</button></div>
+  const sg=x.ss?ssInfo(live.ex)[x.ss]:null,nx=live.ex[i+1];
+  return `<div class="exb${sg?' ss':''}${sg&&nx&&nx.ss===x.ss?' ssnext':''}" id="ex-${i}"${sg?` style="--ssc:${sg.c}"`:''}>${sg?`<span class="sstag">Superset ${sg.l}</span>`:''}<div class="exh"><div class="exhl">${exThumb(x.n,'sm')}<div><h3>${esc(x.n)}</h3><small>${esc(muscleOf(x.n))}${best?` · best est. 1RM ${r1(best)} kg`:''}</small></div></div><button class="x" data-act="ex-menu" data-ei="${i}" aria-label="Options for ${esc(x.n)}">${IC.dots}</button></div>
   <input class="exnote" data-ei="${i}" data-f="note" placeholder="Add a note" value="${esc(x.note||'')}" aria-label="Note for ${esc(x.n)}" autocomplete="off">
   <div class="exopt">${exSeg(i,'ex-mode',[['reps','Reps'],['time','Time']],tm?'time':'reps')}${exSeg(i,'ex-load',[['w','Weight'],['bw','Bodyweight']],bw?'bw':'w')}</div>
   <div class="srow sh"><span>Set</span><span>Previous</span><span>${bw?'Load':'kg'}</span><span>${tm?'Secs':'Reps'}</span><span></span></div>
@@ -61,7 +62,7 @@ function toggleDone(i,j,row){
     s.d=true;row.classList.add('done');
     const prior=bestE1(live.ex[i].n,live.start);
     if(prior&&e1(s)>prior+.01)toast('New record on '+live.ex[i].n+'!');
-    startRest(s.t==='W'?Math.min(60,num(goals.rest)):num(goals.rest));
+    if(ssSkipRest(i)){rest.on=false;tickRest();toast('Next: '+live.ex[i+1].n)}else startRest(s.t==='W'?Math.min(60,num(goals.rest)):num(goals.rest));
   }else{s.d=false;row.classList.remove('done')}
   liveStats();saveLive();
 }
@@ -83,12 +84,12 @@ function drawPick(){
   pickBtn();
 }
 function pickBtn(){const b=$('pk-add');if(!b)return;b.disabled=!picked.size;b.textContent=picked.size?`Add ${picked.size} exercise${picked.size>1?'s':''}`:'Add exercises'}
-function addPicked(){if(!live)return;picked.forEach(n=>live.ex.push(newEx(n,3)));const k=live.ex.length-picked.size;closeSheet();renderLive();saveLive();setTimeout(()=>$('ex-'+k)?.scrollIntoView({behavior:'smooth',block:'start'}),50)}
-function exMenu(i){const x=live.ex[i];sheet(`<h2>${esc(x.n)}</h2><div class="menu">${i>0?`<button data-act="ex-up" data-ei="${i}">Move up</button>`:''}${i<live.ex.length-1?`<button data-act="ex-down" data-ei="${i}">Move down</button>`:''}<button class="danger" data-act="ex-rm" data-ei="${i}">Remove exercise</button></div>${x.sets.length?`<p class="lbl">Remove a set</p><div class="menu">${x.sets.map((s,j)=>`<button class="danger" data-act="ex-rmset" data-ei="${i}" data-si="${j}">Set ${setLabel(x.sets,j)}${(s.w||s.r||s.sec)?` · ${esc([s.w&&x.load!=='bw'?s.w+' kg':'',x.mode==='time'?(s.sec?secTxt(parseSec(s.sec)):''):(s.r?s.r+' reps':'')].filter(Boolean).join(' × '))}`:''}${s.d?' · done':''}</button>`).join('')}</div><p class="note">Tip: you can also swipe a set left to remove it.</p>`:''}`)}
-function exAction(a,i,sj){const L=live.ex;if(a==='ex-up'&&i>0)[L[i-1],L[i]]=[L[i],L[i-1]];if(a==='ex-down'&&i<L.length-1)[L[i+1],L[i]]=[L[i],L[i+1]];if(a==='ex-rmset')L[i].sets.splice(sj,1);if(a==='ex-rm')L.splice(i,1);closeSheet();renderLive();saveLive()}
+function addPicked(){if(!live)return;const nw=[...picked].map(n=>newEx(n,3));live.ex.push(...nw);ssAfterAdd(nw);const k=Math.max(0,live.ex.indexOf(nw[0]));closeSheet();renderLive();saveLive();setTimeout(()=>$('ex-'+k)?.scrollIntoView({behavior:'smooth',block:'start'}),50)}
+function exMenu(i){const x=live.ex[i];sheet(`<h2>${esc(x.n)}</h2><div class="menu">${i>0?`<button data-act="ex-up" data-ei="${i}">Move up</button>`:''}${i<live.ex.length-1?`<button data-act="ex-down" data-ei="${i}">Move down</button>`:''}${x.ss?`<button data-act="ss-leave" data-ei="${i}">Remove from superset</button>`:''}<button data-act="ss-menu" data-ei="${i}">${x.ss?'Add to this superset':'Superset with…'}</button><button class="danger" data-act="ex-rm" data-ei="${i}">Remove exercise</button></div>${x.sets.length?`<p class="lbl">Remove a set</p><div class="menu">${x.sets.map((s,j)=>`<button class="danger" data-act="ex-rmset" data-ei="${i}" data-si="${j}">Set ${setLabel(x.sets,j)}${(s.w||s.r||s.sec)?` · ${esc([s.w&&x.load!=='bw'?s.w+' kg':'',x.mode==='time'?(s.sec?secTxt(parseSec(s.sec)):''):(s.r?s.r+' reps':'')].filter(Boolean).join(' × '))}`:''}${s.d?' · done':''}</button>`).join('')}</div><p class="note">Tip: you can also swipe a set left to remove it.</p>`:''}`)}
+function exAction(a,i,sj){const L=live.ex;if(a==='ex-up'&&i>0)[L[i-1],L[i]]=[L[i],L[i-1]];if(a==='ex-down'&&i<L.length-1)[L[i+1],L[i]]=[L[i],L[i+1]];if(a==='ex-rmset')L[i].sets.splice(sj,1);if(a==='ex-rm')L.splice(i,1);ssFix(L);closeSheet();renderLive();saveLive()}
 function finish(){
   if(!live)return;
-  const ex=live.ex.map(x=>{const tm=x.mode==='time',bw=x.load==='bw';return {n:x.n,note:x.note||'',mode:tm?'time':'reps',load:bw?'bw':'w',sets:x.sets.filter(s=>s.d).map(s=>tm?{w:bw?0:num(s.w),sec:parseSec(s.sec),t:s.t||'N'}:{w:bw?0:num(s.w),r:num(s.r),t:s.t||'N'})}}).filter(x=>x.sets.length);
+  const ex=live.ex.map(x=>{const tm=x.mode==='time',bw=x.load==='bw';return {n:x.n,note:x.note||'',ss:x.ss||'',mode:tm?'time':'reps',load:bw?'bw':'w',sets:x.sets.filter(s=>s.d).map(s=>tm?{w:bw?0:num(s.w),sec:parseSec(s.sec),t:s.t||'N'}:{w:bw?0:num(s.w),r:num(s.r),t:s.t||'N'})}}).filter(x=>x.sets.length);ssFix(ex);
   if(!ex.length){ask('No sets ticked off yet. Tick the sets you did, or discard this workout.','Discard workout').then(ok=>ok&&discardLive());return}
   const end=Date.now(),mins=Math.max(1,Math.round((end-live.start)/60000));
   const prs=[];ex.forEach(x=>{const prior=bestE1(x.n,live.start),b=Math.max(0,...x.sets.map(e1));if(prior&&b>prior+.01)prs.push({n:x.n,e1:r1(b),prev:r1(prior)})});
@@ -150,7 +151,7 @@ document.addEventListener('click',e=>{
     case 'rt-start':{const r=findRoutine(id);if(r)startWorkout(r.name,r.ex);break}
     case 'rt-del':ask('Delete this routine?','Delete').then(ok=>ok&&store?.del(id));break;
     case 'w-open':openWorkout(id);break;
-    case 'w-repeat':{const w=E.get(id);if(w)startWorkout(w.name,w.exercises.map(x=>({n:x.n,sets:x.sets.length,mode:x.mode,load:x.load})));break}
+    case 'w-repeat':{const w=E.get(id);if(w)startWorkout(w.name,w.exercises.map(x=>({n:x.n,sets:x.sets.length,mode:x.mode,load:x.load,ss:x.ss})));break}
     case 'w-routine':{const w=E.get(id);if(w)nameRoutine(w.name,w.exercises);break}
     case 'w-del':ask('Delete this workout? This can’t be undone.','Delete').then(ok=>ok&&store?.del(id));break;
     case 'del':store?.del(id);break;
@@ -178,7 +179,7 @@ document.addEventListener('click',e=>{
     case 'live-min':minimizeLive();break;
     case 'live-finish':finish();break;
     case 'live-discard':ask('Discard this workout? Nothing will be saved.','Discard').then(ok=>ok&&discardLive());break;
-    case 'live-add':pickExercises();break;
+    case 'live-add':ssPending=null;pickExercises();break;
     case 'ex-menu':exMenu(ei);break;
     case 'ex-up':case 'ex-down':case 'ex-rm':case 'ex-rmset':exAction(a,ei,+b.dataset.si);break;
     case 'set-add':{live.ex[ei].sets.push({w:'',r:'',sec:'',t:'N',d:false});redrawEx(ei);saveLive();break}
