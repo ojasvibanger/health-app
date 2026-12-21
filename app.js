@@ -179,7 +179,7 @@ home(){
   const wk=Array.from({length:7},(_,i)=>fmt(new Date(mon.getFullYear(),mon.getMonth(),mon.getDate()+i))),tr=trained();
   const mins=minsBy()[t]||0,kc=sumMeals(t).kcal,ls=sleeps().at(-1),lastSleepToday=ls&&(ls.date===t);
   const last=[...strength(),...cardio()].sort((a,b)=>wkey(b).localeCompare(wkey(a)))[0];
-  const real=[...E.values()].filter(e=>!['goals','active','customex'].includes(e.type));
+  const real=[...E.values()].filter(e=>!['goals','active','customex','customcardio'].includes(e.type));
   return `<div class="top"><div><p class="sub">${now.toLocaleDateString('en',{weekday:'long',day:'numeric',month:'long'})}</p><h1>${greet}</h1></div><button class="icon" data-act="goals" aria-label="Goals and settings">${IC.sliders}</button></div>
   <div class="week">${wk.map(d=>`<div class="day ${tr[d]?'on':''} ${d===t?'today':''}"><span>${DOW[parse(d).getDay()].slice(0,1)}</span><b>${parse(d).getDate()}</b></div>`).join('')}</div>
   ${goalSet([{l:'Training',v:mins,g:goals.mins,c:'var(--train)',val:Math.round(mins),of:`of ${goals.mins} min`},{l:'Calories',v:kc,g:goals.kcal,c:'var(--food)',val:kfmt(kc),of:`of ${kfmt(goals.kcal)}`},{l:'Sleep',v:lastSleepToday?num(ls.hours):0,g:goals.sleep,c:'var(--sleep)',val:lastSleepToday?r1(ls.hours):'–',of:`of ${goals.sleep} h`}])}
@@ -200,12 +200,14 @@ train(){
   return `<div class="top"><h1>Train</h1></div>
   ${planCard()}
   <button class="big" data-act="start">${IC.plus}${live?'Resume workout':'Start empty workout'}</button>
-  <button class="ghost wide" data-act="cardio">${''}Log cardio: run, walk, cycle…</button>
+  <button class="ghost wide" data-act="cardio">${''}Log cardio: run, swim, cycle…</button>
   <h2 class="sec">Routines</h2>
   <div class="rgrid">${rts.map(r=>`<div class="rcard"><div class="row"><h3>${esc(r.name)}</h3>${r.type==='routine'?`<button class="x" data-act="rt-del" data-id="${esc(r.id)}" aria-label="Delete routine">${IC.x}</button>`:'<span class="tag">Template</span>'}</div><p>${r.ex.map(x=>esc(x.n)).join(' · ')}</p><button class="go" data-act="rt-start" data-id="${esc(r.id)}">Start routine</button></div>`).join('')}</div>
   <p class="note" style="margin-top:8px">Finish any workout and tap “Save as routine” to add your own.</p>
   <h2 class="sec">My exercises</h2>
   <div class="card">${cx.length?cx.map((x,i)=>`<div class="item"><div><b>${esc(x.n)}</b><small>${esc(x.m)} · ${esc(x.e)}</small></div><button class="x" data-act="cx-del" data-i="${i}" aria-label="Delete ${esc(x.n)}">${IC.x}</button></div>`).join(''):'<p class="mute">Exercises you create show up here and in the exercise list when you add exercises to a workout.</p>'}<button class="add" style="color:var(--train)" data-act="ex-new">${IC.plus} Create exercise</button></div>
+  <h2 class="sec">My cardio</h2>
+  <div class="card">${myCardio().length?myCardio().map((x,i)=>`<div class="item"><div><b>${esc(x)}</b><small>Your activity</small></div><button class="x" data-act="cc-del" data-i="${i}" aria-label="Delete ${esc(x)}">${IC.x}</button></div>`).join(''):'<p class="mute">Swimming, cycling, sports and more are already in the list. Add anything that’s missing here, or pick “Add your own” when you log cardio.</p>'}<button class="add" style="color:var(--train)" data-act="cc-new">${IC.plus} Add cardio activity</button></div>
   <h2 class="sec">History</h2>
   ${hist.length?hist.slice(0,40).map(histCard).join(''):'<p class="mute">No workouts yet. Start one above or pick a routine.</p>'}`;
 },
@@ -352,16 +354,45 @@ function openSleep(){
     $('f-sleep').onsubmit=e=>{e.preventDefault();const date=$('s-date').value,bed=$('s-bed').value,wake=$('s-wake').value,old=all('sleep').find(x=>x.date===date);
       store.put(old?old.id:'sleep-'+date,{type:'sleep',date,bed,wake,hours:sleepHrs(bed,wake),q:+(document.querySelector('input[name=sq]:checked')?.value||4),t:stamp()});closeSheet()}});
 }
-function openCardio(){
+/* Cardio activities: built-in list by group, plus the user's own (saved in the 'customcardio' entry). */
+const CARDIO_LIB=[
+ ['Running & walking',['Run','Treadmill Run','Trail Run','Sprints','Walk','Brisk Walk','Treadmill Walk','Incline Walk','Hike','Stair Climbing']],
+ ['Cycling',['Cycling','Indoor Cycling','Spin Class','Mountain Biking','Stationary Bike']],
+ ['Water',['Swim','Open Water Swim','Water Aerobics','Rowing','Kayaking','Stand-up Paddle','Surfing']],
+ ['Machines',['Elliptical','Rowing Machine','Stair Climber','Ski Erg','Assault Bike']],
+ ['Classes & intervals',['HIIT','Circuit Training','Skipping','Aerobics','Zumba','Dance','Kickboxing','Boxing','Martial Arts','Yoga','Pilates']],
+ ['Sports',['Football','Cricket','Basketball','Badminton','Tennis','Table Tennis','Squash','Volleyball','Sports']],
+ ['Other',['Skating','Skiing','Climbing','Other']]];
+const myCardio=()=>E.get('customcardio')?.list||[];
+const cardioKinds=()=>[...CARDIO_LIB.flatMap(g=>g[1]),...myCardio()];
+function openCardio(pre){
   if(!store)return;
+  const mine=myCardio(),last=cardio().filter(c=>c.kind).sort((a,b)=>wkey(b).localeCompare(wkey(a)))[0]?.kind,sel=pre||last||'Run';
+  const opt=x=>`<option ${x===sel?'selected':''}>${esc(x)}</option>`;
   sheet(`<h2>Log cardio</h2><form id="f-cardio" class="form">
-  <label>Activity<select id="c-kind">${['Run','Walk','Cycling','Swim','Sports','Yoga','HIIT','Skipping','Other'].map(x=>`<option>${x}</option>`).join('')}</select></label>
+  <label>Activity<select id="c-kind">${mine.length?`<optgroup label="My activities">${mine.map(opt).join('')}</optgroup>`:''}${CARDIO_LIB.map(([g,l])=>`<optgroup label="${esc(g)}">${l.map(opt).join('')}</optgroup>`).join('')}<option value="__new">+ Add your own…</option></select></label>
   <label>Date<input id="c-date" type="date" value="${today()}" max="${today()}" required></label>
+  <label class="full" id="c-new-l" hidden>New activity name<input id="c-new" placeholder="e.g. Rock climbing" autocomplete="off" maxlength="40"></label>
   <label>Minutes<input id="c-mins" type="number" min="1" inputmode="numeric" required></label>
   <label>Distance (km)<input id="c-km" type="number" min="0" step="any" inputmode="decimal"></label>
   <label class="full">Calories burned<input id="c-kcal" type="number" min="0" inputmode="numeric"></label>
-  <button class="go full">Save</button></form>`,()=>{$('f-cardio').onsubmit=e=>{e.preventDefault();
-    store.put(uid(),{type:'cardio',date:$('c-date').value,kind:$('c-kind').value,mins:num($('c-mins').value),km:num($('c-km').value),kcal:num($('c-kcal').value),t:stamp()});closeSheet()}});
+  <p class="full mute" id="c-msg"></p>
+  <button class="go full">Save</button></form>`,()=>{
+    const k=$('c-kind'),nl=$('c-new-l'),ni=$('c-new');
+    const up=()=>{const n=k.value==='__new';nl.hidden=!n;ni.required=n;if(n)ni.focus()};k.addEventListener('change',up);up();
+    $('f-cardio').onsubmit=e=>{e.preventDefault();let kind=k.value;
+      if(kind==='__new'){kind=ni.value.trim().replace(/\s+/g,' ');if(!kind)return;
+        const hit=cardioKinds().find(x=>x.toLowerCase()===kind.toLowerCase());
+        if(hit)kind=hit;else store.put('customcardio',{type:'customcardio',list:[...myCardio(),kind]})}
+      store.put(uid(),{type:'cardio',date:$('c-date').value,kind,mins:num($('c-mins').value),km:num($('c-km').value),kcal:num($('c-kcal').value),t:stamp()});closeSheet()}});
+}
+function newCardio(){
+  if(!store)return;
+  sheet(`<h2>Add cardio activity</h2><form id="f-nc" class="form"><label class="full">Activity name<input id="nc-n" required placeholder="e.g. Rock climbing" autocomplete="off" maxlength="40"></label><p class="full mute" id="nc-msg"></p><button class="go full">Save activity</button></form>`,()=>{
+    $('nc-n').focus();
+    $('f-nc').onsubmit=e=>{e.preventDefault();const n=$('nc-n').value.trim().replace(/\s+/g,' ');if(!n)return;
+      if(cardioKinds().some(x=>x.toLowerCase()===n.toLowerCase())){$('nc-msg').textContent='“'+n+'” is already in the list.';return}
+      store.put('customcardio',{type:'customcardio',list:[...myCardio(),n]});closeSheet();toast('Added '+n+' to your cardio')}});
 }
 function openWeight(){
   if(!store)return;const lw=all('weight').sort((a,b)=>a.date.localeCompare(b.date)).at(-1);
