@@ -485,12 +485,12 @@ function newExercise(name,fromPick){
 }
 function nameRoutine(def,exercises){
   sheet(`<h2>Save as routine</h2><p class="mute">${exercises.map(x=>esc(x.n)).join(' · ')}</p><form id="f-rt" class="form"><label class="full">Routine name<input id="rt-name" required value="${esc(def)}"></label><button class="go full">Save routine</button></form>`,()=>{
-    $('f-rt').onsubmit=e=>{e.preventDefault();store?.put(uid(),{type:'routine',name:$('rt-name').value.trim()||def,ex:exercises.map(x=>({n:x.n,sets:Math.max(1,x.sets.length||x.sets||3),mode:x.mode,load:x.load})),t:stamp()});closeSheet()}});
+    $('f-rt').onsubmit=e=>{e.preventDefault();store?.put(uid(),{type:'routine',name:$('rt-name').value.trim()||def,ex:exercises.map(x=>({n:x.n,sets:Math.max(1,x.sets.length||x.sets||3),mode:x.mode,load:x.load,ss:x.ss})),t:stamp()});closeSheet()}});
 }
 function openWorkout(id){
   const w=E.get(id);if(!w)return;const prn=new Set((w.prs||[]).map(p=>p.n));
   sheet(`<h2>${esc(w.name)}</h2><p class="mute">${nice(w.date)} · ${durWords(w.mins)} · ${kfmt(w.volume)} kg · ${w.sets||0} sets</p>
-  ${w.exercises.map(x=>{const b=Math.max(0,...x.sets.map(e1));return `<div class="dex"><div class="row"><h3>${esc(x.n)}</h3>${prn.has(x.n)?'<span class="pr">PR</span>':''}</div>${x.note?`<p class="mute">${esc(x.note)}</p>`:''}<ol>${x.sets.map((s,i)=>`<li><span class="stype t-${s.t||'N'}">${setLabel(x.sets,i)}</span>${x.load==='bw'?'Body weight × ':''}${setTxt(s)}${b&&e1(s)===b?' <span class="mute">· best set</span>':''}</li>`).join('')}</ol></div>`}).join('')}
+  ${w.exercises.map(x=>{const b=Math.max(0,...x.sets.map(e1));return `<div class="dex"><div class="row"><h3>${esc(x.n)}${ssTag(w.exercises,x)}</h3>${prn.has(x.n)?'<span class="pr">PR</span>':''}</div>${x.note?`<p class="mute">${esc(x.note)}</p>`:''}<ol>${x.sets.map((s,i)=>`<li><span class="stype t-${s.t||'N'}">${setLabel(x.sets,i)}</span>${x.load==='bw'?'Body weight × ':''}${setTxt(s)}${b&&e1(s)===b?' <span class="mute">· best set</span>':''}</li>`).join('')}</ol></div>`}).join('')}
   ${rateHTML(id)}
   <div class="btns"><button class="go" data-act="w-repeat" data-id="${esc(id)}">Repeat this workout</button><button class="ghost" data-act="w-routine" data-id="${esc(id)}">Save as routine</button><button class="ghost danger" data-act="w-del" data-id="${esc(id)}">Delete workout</button></div>`);
 }
