@@ -143,7 +143,7 @@ HA['h-steps']=()=>{
 };
 
 /* Theme: light (default), dark or follow the iPhone */
-function applyTheme(){const th=['light','dark','auto'].includes(goals.theme)?goals.theme:'light',r=document.documentElement;if(th==='auto')delete r.dataset.theme;else r.dataset.theme=th;
+function applyTheme(){const th=['light','dark','auto'].includes(goals.theme)?goals.theme:'light',r=document.documentElement;if(th==='auto')delete r.dataset.theme;else r.dataset.theme=th;try{localStorage.setItem('beyond-theme',th)}catch(e){}
   applyBg();const m=document.querySelector('meta[name=theme-color]');if(m)m.content=getComputedStyle(document.body).backgroundColor||'#f2f2f4'}
 
 /* ===== Background photo (Settings → Look). The photo is shrunk and kept on this phone only. ===== */

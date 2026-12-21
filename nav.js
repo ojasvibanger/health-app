@@ -17,12 +17,12 @@ sh.insertBefore(top,sh.firstChild);
 
 /* One history step while anything is open, so Back closes it instead of leaving the screen */
 try{history.scrollRestoration='manual'}catch(e){}
-let entry=false,skip=false;
+let entry=false,skip=false,after=null;
 function mark(){if(entry)return;try{history.pushState({beyondOv:1},'',location.href);entry=true}catch(e){}}
 function unmark(){setTimeout(()=>{if(entry&&!anyOpen()){entry=false;skip=true;history.back()}},0)}
 function closeOne(){if(!sh.hidden){_close();return true}if(!lv.hidden){_min();return true}return false}
 addEventListener('popstate',()=>{
-  if(skip){skip=false;if(anyOpen())mark();return}
+  if(skip){skip=false;if(anyOpen())mark();if(after){const h=after;after=null;location.hash=h}return}
   if(!entry)return;              /* moving between tabs: the app's own hash routing handles it */
   entry=false;closeOne();if(anyOpen())mark();
 });
@@ -49,6 +49,26 @@ function goBack(){
   if(view==='home')return;
   if(tabs.length>1)history.back();else location.hash='#home';
 }
+
+/* More tab: the screens that don't fit in the bar */
+const MORE=[
+  ['sleep','Sleep','Log nights and see how you slept','var(--sleep)','<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>'],
+  ['health','Health','Fitness score, heart rate, steps and BMI','var(--bad)','<path d="M12 20s-7.5-4.6-9.2-9.4C1.6 7.2 3.8 4 7.1 4c2 0 3.6 1.1 4.9 2.9C13.3 5.1 14.9 4 16.9 4c3.3 0 5.5 3.2 4.3 6.6C19.5 15.4 12 20 12 20z"/>'],
+  ['supps','Supplements','Your list and what you took today','var(--water)','<path d="M10.6 20.4a4.9 4.9 0 0 1-7-7l6.8-6.8a4.9 4.9 0 0 1 7 7zM7 10l7 7"/>'],
+  ['mind','Mind','Mood, energy and stress check-ins','var(--food)','<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c.9 1.3 2.1 2 3.5 2s2.6-.7 3.5-2M9 9.5h.01M15 9.5h.01"/>']];
+const MV=MORE.map(m=>m[0]);
+/* Close the sheet first, then change screen, so Back from that screen comes straight back here */
+sh.addEventListener('click',e=>{const a=e.target.closest('a.morei');if(!a)return;e.preventDefault();
+  const h=a.getAttribute('href');if(h==='#'+view){closeSheet();return}
+  if(entry){after=h;closeSheet()}else{closeSheet();location.hash=h}});
+HA.more=()=>sheet(`<h2>More</h2><div class="morel">${MORE.map(([v,n,d,c,ic])=>`<a class="morei ${view===v?'on':''}" href="#${v}"><i style="background:${c}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ic}</svg></i><span><b>${n}</b><small>${d}</small></span><em>›</em></a>`).join('')}</div>`);
+const _render=render;
+render=function(){_render();$('tab-more')?.toggleAttribute('aria-current',MV.includes(view))};
+$('tab-more')?.toggleAttribute('aria-current',MV.includes(view));
+/* A short fade when you change screen */
+const scr=$('scr');let lastView=view;
+addEventListener('hashchange',()=>setTimeout(()=>{if(view===lastView)return;lastView=view;scr.classList.remove('enter');void scr.offsetWidth;scr.classList.add('enter')},0));
+scr.addEventListener('animationend',()=>scr.classList.remove('enter'));
 
 /* Drag a sheet down to close it */
 let y0=null,drag=false;

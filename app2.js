@@ -185,4 +185,6 @@ document.addEventListener('click',e=>{
 const H=window.claude?.hot;
 const begin=d=>{try{if(d?.live&&d.live.start){live=d.live;restored=true}if(d?.foodDate)foodDate=d.foodDate}catch(e){}
   H?.snapshot?.(()=>({live,foodDate}));route();if(live)mini();boot();setInterval(tick,500)};
-H?.ready?H.ready(begin):begin(H?.data??{});
+/* Start once every part of the app has loaded (Mind and the dashboard load after this file) */
+const go=()=>H?.ready?H.ready(begin):begin(H?.data??{});
+document.readyState==='loading'?addEventListener('DOMContentLoaded',go,{once:true}):go();
