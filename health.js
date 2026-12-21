@@ -186,3 +186,31 @@ function bgSettingsMount(){
   const rm=$('bg-rm');if(rm)rm.onclick=()=>{bgSet('');goals={...goals,bgcolor:''};store?.put('goals',{...goals,type:'goals'});applyBg();bgSettingsMount()};
   const sl=$('bg-show');if(sl){sl.oninput=()=>{$('bg-sv').textContent=sl.value+'%';applyBg(+sl.value)};sl.onchange=()=>{goals={...goals,bgshow:+sl.value};store?.put('goals',{...goals,type:'goals'})}}
 }
+
+/* ---------- Apple Health import (via an iPhone Shortcut) ----------
+   Web apps can't read Apple Health directly, so a Shortcut reads it and opens a link like
+   ?health=1&date=2026-12-21&steps=8432&bed=23:10&wake=06:55&kg=72.4&rhr=58
+   Beyond saves whatever numbers are in the link, one entry per day (running it again just updates that day). */
+(function(){
+  const q=new URLSearchParams(location.search);if(q.get('health')!=='1')return;
+  const int=v=>{const n=parseInt(String(v||'').replace(/[^0-9]/g,''),10);return isNaN(n)?null:n};
+  const dec=v=>{let s=String(v||'').replace(/[^0-9.,]/g,'');if(s.includes(',')&&!s.includes('.'))s=s.replace(',','.');s=s.replace(/,/g,'');const n=parseFloat(s);return isNaN(n)?null:n};
+  const tm=v=>{const m=String(v||'').match(/(\d{1,2})[:.](\d{2})\s*([ap]\.?m\.?)?/i);if(!m)return null;let h=+m[1];const ap=(m[3]||'').toLowerCase();if(ap.startsWith('p')&&h<12)h+=12;if(ap.startsWith('a')&&h===12)h=0;return h<24&&+m[2]<60?String(h).padStart(2,'0')+':'+m[2]:null};
+  const dIn=String(q.get('date')||'').match(/^\d{4}-\d{2}-\d{2}$/)?q.get('date'):today();
+  const steps=int(q.get('steps')),kg=dec(q.get('kg')),rhr=int(q.get('rhr')),bed=tm(q.get('bed')),wake=tm(q.get('wake'));
+  const clean=()=>{try{history.replaceState(null,'',location.pathname+location.hash)}catch(e){}};
+  let tries=0,warned=false;
+  const go=()=>{
+    if(!store){tries++;if(tries===8&&!warned){warned=true;toast('Sign in to Beyond here to bring in your Apple Health data')}if(tries<600)return setTimeout(go,500);return}
+    setTimeout(()=>{
+      const got=[];
+      if(steps!=null&&steps>=0&&steps<=150000){store.put('steps-'+dIn,{type:'steps',date:dIn,n:steps,t:stamp(),src:'health'},true);got.push(steps.toLocaleString('en-IN')+' steps')}
+      if(bed&&wake){const h=sleepHrs(bed,wake);if(h>=0.5&&h<=16){const old=all('sleep').find(x=>x.date===dIn);store.put(old?old.id:'sleep-'+dIn,{type:'sleep',date:dIn,bed,wake,hours:h,q:old?.q||4,t:stamp(),src:'health'},true);got.push(fmtH(h)+' sleep')}}
+      if(kg!=null&&kg>=20&&kg<=400){store.put('weight-'+dIn,{type:'weight',date:dIn,kg:Math.round(kg*10)/10,t:stamp(),src:'health'},true);got.push(Math.round(kg*10)/10+' kg')}
+      if(rhr!=null&&rhr>=25&&rhr<=220){store.put('hr-'+dIn,{type:'vital',date:dIn,at:dIn+'T'+(wake||'08:00'),hr:rhr,spo2:null,sys:null,dia:null,ctx:'Resting',t:stamp(),src:'health'},true);got.push('resting heart rate '+rhr)}
+      clean();render();
+      toast(got.length?'From Apple Health: '+got.join(' · '):'Apple Health link opened, but it had no numbers in it');
+    },1200);
+  };
+  setTimeout(go,300);
+})();
