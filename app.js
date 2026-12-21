@@ -115,6 +115,7 @@ function restoreLive(){if(restored)return;restored=true;const a=E.get('active');
 async function boot(){
   const tm=setTimeout(()=>status('Still loading your saved data…'),10000);
   if(window.BeyondCloud?.configured){clearTimeout(tm);return BeyondCloud.boot()}
+  if(window.BEYOND_FIREBASE?.apiKey){clearTimeout(tm);return quickStart()}
   let db=null,me=null;
   try{db=await window.claude?.use?.('db');const u=db?await window.claude.use('user'):null;me=u?await u.id():null}catch(e){db=null}
   if(!db||!me){clearTimeout(tm);local.load();store=local;status('Saved on this device only.');restoreLive();render();return}
@@ -125,6 +126,23 @@ async function boot(){
   };
   db.collection(col).onSnapshot(s=>{clearTimeout(tm);status('');E=new Map(s.docs.map(d=>{const v=d.data();const id=v.id||d.id;return [id,{...v,id}]}));restoreLive();render()},
     ()=>{clearTimeout(tm);status('Could not load your saved data. Try reopening the page.')});
+}
+/* Opening fast: Firebase loads after the first screen is drawn (see the loader in index.html).
+   Until then, show what was on screen last time (kept on this phone by cloud.js) and hold any
+   changes in a queue, which cloud.js uploads as soon as it's connected. */
+const CKEY='beyond-cache',QKEY='beyond-queue';
+function quickStart(){
+  let c=null;try{c=JSON.parse(localStorage.getItem(CKEY)||'null')}catch(e){}
+  if(!c||!c.uid||!Array.isArray(c.e))return;
+  E=new Map(c.e.filter(e=>e&&e.id).map(e=>[e.id,e]));
+  let q=[];try{q=JSON.parse(localStorage.getItem(QKEY)||'[]');if(!Array.isArray(q))q=[]}catch(e){q=[]}
+  const keep=()=>{try{localStorage.setItem(QKEY,JSON.stringify(q));localStorage.setItem(CKEY,JSON.stringify({uid:c.uid,e:[...E.values()]}))}catch(e){}};
+  window.BeyondEarly={uid:c.uid,queue:q};
+  store={
+    async put(id,o,qu){const v={...o,id};E.set(id,v);q.push(['put',id,v]);keep();qu||render()},
+    async del(id,qu){E.delete(id);q.push(['del',id]);keep();qu||render()}
+  };
+  restoreLive();render();
 }
 let lt;const saveLive=()=>{clearTimeout(lt);lt=setTimeout(()=>{if(live&&store)store.put('active',{type:'active',w:live},true)},600)};
 
@@ -237,7 +255,7 @@ food(){
   const mbar=(l,v,g,c)=>`<div class="mb"><div class="row"><span>${l}</span><span class="mute">${Math.round(v)} / ${g} g</span></div><div class="bar"><i style="width:${pct(v,g)};background:${c}"></i></div></div>`;
   return `<div class="top"><h1>Food</h1><button class="ghost" data-act="goals" data-sec="diet">${IC.sliders} Goals</button></div>
   <div class="datebar"><button class="icon" data-act="fd" data-v="-1" aria-label="Previous day">${IC.left}</button><b>${nice(d)}</b><button class="icon" data-act="fd" data-v="1" aria-label="Next day" ${d>=today()?'disabled':''}>${IC.right}</button></div>
-  ${(()=>{const st=CS(),mac=[['Protein',s.protein,goals.protein,'var(--train)'],['Carbs',s.carbs,goals.carbs,'var(--food)'],['Fat',s.fat,goals.fat,'var(--sleep)']],lt=`<p><b style="font:800 20px Archivo">${Math.abs(left).toLocaleString('en-IN')}</b> <span class="mute">kcal ${left>=0?'left':'over'} · goal ${kfmt(goals.kcal)}</span></p>`;
+  ${(()=>{const st=CS(),mac=[['Protein',s.protein,goals.protein,'var(--train)'],['Carbs',s.carbs,goals.carbs,'var(--food)'],['Fat',s.fat,goals.fat,'var(--sleep)']],lt=`<p><b style="font:800 20px var(--fd)">${Math.abs(left).toLocaleString('en-IN')}</b> <span class="mute">kcal ${left>=0?'left':'over'} · goal ${kfmt(goals.kcal)}</span></p>`;
    return st==='bar'?`<div class="card">${lt}<div class="bar kbar"><i style="width:${pct(s.kcal,goals.kcal)};background:var(--food)"></i></div><p class="note">${kfmt(s.kcal)} kcal eaten</p>${mac.map(m=>mbar(...m)).join('')}</div>`
    :`<div class="card"><div class="macro"><div class="rw bigr ${st}">${dial(s.kcal/goals.kcal,'var(--food)')}<b>${kfmt(s.kcal)}</b></div><div>${lt}<p class="note">${kfmt(s.kcal)} kcal eaten today</p></div></div>${goalSet(mac.map(([l,v,g,c])=>({l,v,g,c,val:Math.round(v)+' g',of:`of ${g} g`})),true)}</div>`})()}
   ${s.kcal?`<div class="card"><h2>Where the calories came from</h2>${split([['Protein',s.protein*4,'var(--train)'],['Carbs',s.carbs*4,'var(--food)'],['Fat',s.fat*9,'var(--sleep)']],'kcal',kfmt(s.protein*4+s.carbs*4+s.fat*9)+'<small>kcal</small>')}</div>`:''}
@@ -328,7 +346,7 @@ function render(){
   const g=E.get('goals');if(g)goals={...goals,...g};if(num(goals.water)<=30)goals.water=Math.max(1,num(goals.water))*250;
   ['steps','burn','km'].forEach(k=>{if(!(num(goals[k])>0))goals[k]={steps:8000,burn:500,km:5}[k]});applyTheme();
   ro.disconnect();charts.clear();
-  scr.innerHTML=S[view]();
+  if(!S[view])view='home';scr.innerHTML=S[view]();
   AFTER[view]?.();
   document.querySelectorAll('#tabs a').forEach(x=>x.toggleAttribute('aria-current',x.getAttribute('href')==='#'+view));
   mini();
