@@ -157,6 +157,7 @@ document.addEventListener('click',e=>{
     case 'del':store?.del(id);break;
     case 'cardio':openCardio();break;
     case 'meal':openMeal(b.dataset.m);break;
+    case 'meal-photo':mealPhoto(b.dataset.m);break;
     case 'chip':fillChip(+b.dataset.i);break;
     case 'sleep':openSleep();break;
     case 'weight':openWeight();break;
