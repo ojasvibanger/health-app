@@ -1,7 +1,7 @@
 /* Beyond offline support: keeps a copy of the app on the phone so it opens without internet.
    Bump VERSION if the app ever seems stuck on an old copy. */
-const VERSION='fitlog-v24';
-const FILES=['./','./index.html','./app.js','./health.js','./app2.js','./plan.js','./supps.js','./rate.js','./superset.js','./mind.js','./dash.js','./nav.js','./cloud.js','./firebase-config.js','./manifest.webmanifest'];
+const VERSION='fitlog-v25';
+const FILES=['./','./index.html','./app.js','./health.js','./app2.js','./plan.js','./supps.js','./rate.js','./superset.js','./mealai.js','./mind.js','./dash.js','./nav.js','./cloud.js','./firebase-config.js','./manifest.webmanifest'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(VERSION).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==VERSION).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 /* Show the saved copy straight away, and fetch a fresh copy in the background for next time. */
