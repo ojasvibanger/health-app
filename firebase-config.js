@@ -24,3 +24,6 @@ window.BEYOND_ADMIN_EMAIL = "ojasvibanger13@gmail.com";
 
 /* The name users see in the privacy note when it says who can view their data. */
 window.BEYOND_DEVELOPER_NAME = "Ojasvi";
+
+/* Meal photos (mealai.js): 'off' = nobody, 'me' = only the admin email above, 'all' = everyone. */
+window.BEYOND_MEAL_PHOTO = "me";
