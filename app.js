@@ -255,6 +255,7 @@ food(){
   const mbar=(l,v,g,c)=>`<div class="mb"><div class="row"><span>${l}</span><span class="mute">${Math.round(v)} / ${g} g</span></div><div class="bar"><i style="width:${pct(v,g)};background:${c}"></i></div></div>`;
   return `<div class="top"><h1>Food</h1><button class="ghost" data-act="goals" data-sec="diet">${IC.sliders} Goals</button></div>
   <div class="datebar"><button class="icon" data-act="fd" data-v="-1" aria-label="Previous day">${IC.left}</button><b>${nice(d)}</b><button class="icon" data-act="fd" data-v="1" aria-label="Next day" ${d>=today()?'disabled':''}>${IC.right}</button></div>
+  ${typeof mpBtn==='function'?mpBtn(''):''}
   ${(()=>{const st=CS(),mac=[['Protein',s.protein,goals.protein,'var(--train)'],['Carbs',s.carbs,goals.carbs,'var(--food)'],['Fat',s.fat,goals.fat,'var(--sleep)']],lt=`<p><b style="font:800 20px var(--fd)">${Math.abs(left).toLocaleString('en-IN')}</b> <span class="mute">kcal ${left>=0?'left':'over'} · goal ${kfmt(goals.kcal)}</span></p>`;
    return st==='bar'?`<div class="card">${lt}<div class="bar kbar"><i style="width:${pct(s.kcal,goals.kcal)};background:var(--food)"></i></div><p class="note">${kfmt(s.kcal)} kcal eaten</p>${mac.map(m=>mbar(...m)).join('')}</div>`
    :`<div class="card"><div class="macro"><div class="rw bigr ${st}">${dial(s.kcal/goals.kcal,'var(--food)')}<b>${kfmt(s.kcal)}</b></div><div>${lt}<p class="note">${kfmt(s.kcal)} kcal eaten today</p></div></div>${goalSet(mac.map(([l,v,g,c])=>({l,v,g,c,val:Math.round(v)+' g',of:`of ${g} g`})),true)}</div>`})()}
@@ -370,6 +371,7 @@ function openMeal(m){
   all('meal').sort((a,b)=>(b.t||'').localeCompare(a.t||'')).forEach(x=>{const k=String(x.food).toLowerCase();if(!seen.has(k)&&recent.length<12){seen.add(k);recent.push(x)}});
   const gn=m?mealNo(m):nextMeal(foodDate),guess='Meal '+gn,top=Math.max(6,gn+1,...mealsOn(foodDate).map(x=>mealNo(x.meal)+1));
   sheet(`<h2>Add food</h2><p class="mute">${nice(foodDate)}</p>
+  ${typeof mpBtn==='function'?mpBtn(guess):''}
   ${recent.length?`<p class="lbl">Tap a recent food to fill it in</p><div class="chips">${recent.map((x,i)=>`<button class="chip" data-act="chip" data-i="${i}">${esc(x.food)}</button>`).join('')}</div>`:''}
   <form id="f-meal" class="form">
   <label>Meal<select id="m-meal">${Array.from({length:top},(_,i)=>'Meal '+(i+1)).map(x=>`<option ${x===guess?'selected':''}>${x}</option>`).join('')}</select></label>
